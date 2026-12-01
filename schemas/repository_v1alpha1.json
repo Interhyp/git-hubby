@@ -708,13 +708,11 @@
                     "description": "CopilotReview automatically requests a GitHub Copilot pull request review\nif the author has access to Copilot code review and their premium requests quota has not reached the limit.",
                     "properties": {
                       "reviewDraftPullRequests": {
-                        "default": true,
-                        "description": "ReviewDraftPullRequests configures Copilot to automatically review draft pull requests before they are marked as ready for review.",
+                        "description": "ReviewDraftPullRequests configures Copilot to automatically review draft pull requests before they are marked as ready for review.\nDefaults to true if unset.",
                         "type": "boolean"
                       },
                       "reviewOnPush": {
-                        "default": true,
-                        "description": "ReviewOnPush configures Copilot to automatically review each new push to the pull request.",
+                        "description": "ReviewOnPush configures Copilot to automatically review each new push to the pull request.\nDefaults to true if unset.",
                         "type": "boolean"
                       }
                     },
@@ -722,17 +720,14 @@
                     "additionalProperties": false
                   },
                   "creation": {
-                    "default": false,
                     "description": "Creation prevents the creation of matching refs.\nWhen enabled, users cannot create branches or tags matching the ruleset target.",
                     "type": "boolean"
                   },
                   "deletion": {
-                    "default": false,
                     "description": "Deletion prevents deletion of matching refs.\nWhen enabled, users cannot delete matching branches or tags.",
                     "type": "boolean"
                   },
                   "nonFastForward": {
-                    "default": false,
                     "description": "NonFastForward prevents non-fast-forward updates.\nWhen enabled, only fast-forward pushes are allowed, preventing force pushes.",
                     "type": "boolean"
                   },
@@ -752,17 +747,14 @@
                         "type": "array"
                       },
                       "dismissStaleReviewsOnPush": {
-                        "default": false,
                         "description": "DismissStaleReviewsOnPush automatically dismisses approved reviews when new commits are pushed.\nThis ensures reviewers see the latest changes before approval.",
                         "type": "boolean"
                       },
                       "requireCodeOwnerReviews": {
-                        "default": false,
                         "description": "RequireCodeOwnerReviews requires approval from code owners before merging.\nCode owners are defined in a CODEOWNERS file in the repository.\nSee: https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners",
                         "type": "boolean"
                       },
                       "requireLastPushApproval": {
-                        "default": false,
                         "description": "RequireLastPushApproval requires that the most recent push be approved.\nThis prevents merging if new commits are pushed after the last approval.",
                         "type": "boolean"
                       },
@@ -773,7 +765,6 @@
                         "type": "integer"
                       },
                       "requiredReviewThreadResolution": {
-                        "default": false,
                         "description": "RequiredReviewThreadResolution requires all review comment threads to be resolved before merging.\nThis ensures all feedback is addressed.",
                         "type": "boolean"
                       },
@@ -849,12 +840,10 @@
                     "additionalProperties": false
                   },
                   "requiredLinearHistory": {
-                    "default": false,
                     "description": "RequiredLinearHistory requires branches to have a linear commit history.\nWhen enabled, merge commits are not allowed; only rebasing and fast-forward merges are permitted.",
                     "type": "boolean"
                   },
                   "requiredSignatures": {
-                    "default": false,
                     "description": "RequiredSignatures requires commits to be signed with a verified signature.\nWhen enabled, only commits signed with GPG, SSH, or S/MIME are allowed.\nSee: https://docs.github.com/en/authentication/managing-commit-signature-verification",
                     "type": "boolean"
                   },
@@ -900,7 +889,6 @@
                         "type": "array"
                       },
                       "strictPolicy": {
-                        "default": false,
                         "description": "StrictPolicy requires branches to be up to date with the base branch before merging.\nWhen enabled, branches must include the latest changes from the base branch.\nThis prevents merge conflicts but may require additional merges/rebases.",
                         "type": "boolean"
                       }
@@ -944,7 +932,6 @@
                     "additionalProperties": false
                   },
                   "update": {
-                    "default": false,
                     "description": "Update prevents updates to matching refs.\nWhen enabled, users cannot push commits to matching branches.",
                     "type": "boolean"
                   },
@@ -952,7 +939,6 @@
                     "description": "Workflows defines required workflow rules that must pass before merging.\nThis rule type is only effective for organization-level rulesets and is ignored\nwhen the preset is applied at the repository level.\nSee: https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets#require-workflows-to-pass-before-merging",
                     "properties": {
                       "doNotEnforceOnCreate": {
-                        "default": false,
                         "description": "DoNotEnforceOnCreate disables enforcement of this rule for newly created refs.\nWhen true, the workflow requirement is not enforced on the first push creating the ref.",
                         "type": "boolean"
                       },

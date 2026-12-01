@@ -243,32 +243,27 @@ type RulesetRules struct {
 	// Creation prevents the creation of matching refs.
 	// When enabled, users cannot create branches or tags matching the ruleset target.
 	// +optional
-	// +default:value=false
 	Creation *bool `json:"creation,omitempty"`
 
 	// Update prevents updates to matching refs.
 	// When enabled, users cannot push commits to matching branches.
 	// +optional
-	// +default:value=false
 	Update *bool `json:"update,omitempty"`
 
 	// Deletion prevents deletion of matching refs.
 	// When enabled, users cannot delete matching branches or tags.
 	// +optional
-	// +default:value=false
 	Deletion *bool `json:"deletion,omitempty"`
 
 	// RequiredLinearHistory requires branches to have a linear commit history.
 	// When enabled, merge commits are not allowed; only rebasing and fast-forward merges are permitted.
 	// +optional
-	// +default:value=false
 	RequiredLinearHistory *bool `json:"requiredLinearHistory,omitempty"`
 
 	// RequiredSignatures requires commits to be signed with a verified signature.
 	// When enabled, only commits signed with GPG, SSH, or S/MIME are allowed.
 	// See: https://docs.github.com/en/authentication/managing-commit-signature-verification
 	// +optional
-	// +default:value=false
 	RequiredSignatures *bool `json:"requiredSignatures,omitempty"`
 
 	// PullRequest defines pull request requirements for merging.
@@ -284,7 +279,6 @@ type RulesetRules struct {
 	// NonFastForward prevents non-fast-forward updates.
 	// When enabled, only fast-forward pushes are allowed, preventing force pushes.
 	// +optional
-	// +default:value=false
 	NonFastForward *bool `json:"nonFastForward,omitempty"`
 
 	// CommitMessagePattern enforces a pattern for commit messages.
@@ -332,10 +326,10 @@ type RulesetRules struct {
 // CopilotCodeReviewRule defines the automatic pull request review by GitHub Copilot.
 type CopilotCodeReviewRule struct {
 	// ReviewOnPush configures Copilot to automatically review each new push to the pull request.
-	// +default:value=true
+	// Defaults to true if unset.
 	ReviewOnPush *bool `json:"reviewOnPush,omitempty"`
 	// ReviewDraftPullRequests configures Copilot to automatically review draft pull requests before they are marked as ready for review.
-	// +default:value=true
+	// Defaults to true if unset.
 	ReviewDraftPullRequests *bool `json:"reviewDraftPullRequests,omitempty"`
 }
 
@@ -348,7 +342,6 @@ type WorkflowsRule struct {
 	// DoNotEnforceOnCreate disables enforcement of this rule for newly created refs.
 	// When true, the workflow requirement is not enforced on the first push creating the ref.
 	// +optional
-	// +default:value=false
 	DoNotEnforceOnCreate *bool `json:"doNotEnforceOnCreate,omitempty"`
 
 	// Workflows lists the required workflows that must pass.
@@ -407,20 +400,17 @@ type PullRequestRule struct {
 	// DismissStaleReviewsOnPush automatically dismisses approved reviews when new commits are pushed.
 	// This ensures reviewers see the latest changes before approval.
 	// +optional
-	// +default:value=false
 	DismissStaleReviewsOnPush *bool `json:"dismissStaleReviewsOnPush,omitempty"`
 
 	// RequireCodeOwnerReviews requires approval from code owners before merging.
 	// Code owners are defined in a CODEOWNERS file in the repository.
 	// See: https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners
 	// +optional
-	// +default:value=false
 	RequireCodeOwnerReviews *bool `json:"requireCodeOwnerReviews,omitempty"`
 
 	// RequireLastPushApproval requires that the most recent push be approved.
 	// This prevents merging if new commits are pushed after the last approval.
 	// +optional
-	// +default:value=false
 	RequireLastPushApproval *bool `json:"requireLastPushApproval,omitempty"`
 
 	// RequiredApprovingReviewCount specifies the minimum number of approving reviews required.
@@ -433,7 +423,6 @@ type PullRequestRule struct {
 	// RequiredReviewThreadResolution requires all review comment threads to be resolved before merging.
 	// This ensures all feedback is addressed.
 	// +optional
-	// +default:value=false
 	RequiredReviewThreadResolution *bool `json:"requiredReviewThreadResolution,omitempty"`
 
 	// RequiredReviewers forces pull request approval by the configured reviewers
@@ -497,7 +486,6 @@ type RequiredStatusChecks struct {
 	// When enabled, branches must include the latest changes from the base branch.
 	// This prevents merge conflicts but may require additional merges/rebases.
 	// +optional
-	// +default:value=false
 	StrictPolicy *bool `json:"strictPolicy,omitempty"`
 }
 
