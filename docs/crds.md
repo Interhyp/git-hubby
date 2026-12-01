@@ -375,8 +375,8 @@ _Appears in:_
 
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
-| `reviewOnPush` _boolean_ | ReviewOnPush configures Copilot to automatically review each new push to the pull request. | true |  |
-| `reviewDraftPullRequests` _boolean_ | ReviewDraftPullRequests configures Copilot to automatically review draft pull requests before they are marked as ready for review. | true |  |
+| `reviewOnPush` _boolean_ | ReviewOnPush configures Copilot to automatically review each new push to the pull request.<br />Defaults to true if unset. |  |  |
+| `reviewDraftPullRequests` _boolean_ | ReviewDraftPullRequests configures Copilot to automatically review draft pull requests before they are marked as ready for review.<br />Defaults to true if unset. |  |  |
 
 
 #### CustomPropertyValue
@@ -714,11 +714,11 @@ _Appears in:_
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
 | `allowedMergeMethods` _string array_ | AllowedMergeMethods specifies which merge methods are allowed for pull requests.<br />- "squash": Squash all commits into a single commit<br />- "merge": Create a merge commit (preserves all commits)<br />- "rebase": Rebase commits onto the base branch |  | Required: \{\} <br />items:Enum: [squash merge rebase] <br /> |
-| `dismissStaleReviewsOnPush` _boolean_ | DismissStaleReviewsOnPush automatically dismisses approved reviews when new commits are pushed.<br />This ensures reviewers see the latest changes before approval. | false | Optional: \{\} <br /> |
-| `requireCodeOwnerReviews` _boolean_ | RequireCodeOwnerReviews requires approval from code owners before merging.<br />Code owners are defined in a CODEOWNERS file in the repository.<br />See: https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners | false | Optional: \{\} <br /> |
-| `requireLastPushApproval` _boolean_ | RequireLastPushApproval requires that the most recent push be approved.<br />This prevents merging if new commits are pushed after the last approval. | false | Optional: \{\} <br /> |
+| `dismissStaleReviewsOnPush` _boolean_ | DismissStaleReviewsOnPush automatically dismisses approved reviews when new commits are pushed.<br />This ensures reviewers see the latest changes before approval. |  | Optional: \{\} <br /> |
+| `requireCodeOwnerReviews` _boolean_ | RequireCodeOwnerReviews requires approval from code owners before merging.<br />Code owners are defined in a CODEOWNERS file in the repository.<br />See: https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners |  | Optional: \{\} <br /> |
+| `requireLastPushApproval` _boolean_ | RequireLastPushApproval requires that the most recent push be approved.<br />This prevents merging if new commits are pushed after the last approval. |  | Optional: \{\} <br /> |
 | `requiredApprovingReviewCount` _integer_ | RequiredApprovingReviewCount specifies the minimum number of approving reviews required.<br />Must be between 1 and 10. |  | Maximum: 10 <br />Minimum: 1 <br />Optional: \{\} <br /> |
-| `requiredReviewThreadResolution` _boolean_ | RequiredReviewThreadResolution requires all review comment threads to be resolved before merging.<br />This ensures all feedback is addressed. | false | Optional: \{\} <br /> |
+| `requiredReviewThreadResolution` _boolean_ | RequiredReviewThreadResolution requires all review comment threads to be resolved before merging.<br />This ensures all feedback is addressed. |  | Optional: \{\} <br /> |
 | `requiredReviewers` _[RequiredPullRequestReviewer](#requiredpullrequestreviewer) array_ | RequiredReviewers forces pull request approval by the configured reviewers<br />on all pull requests changing files that match the configured file patterns. |  | MaxItems: 10 <br />Optional: \{\} <br /> |
 
 
@@ -944,7 +944,7 @@ _Appears in:_
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
 | `checks` _[StatusCheck](#statuscheck) array_ | Checks lists the required status checks that must pass. |  | AtMostOneOf: [integrationId appSlug] <br />MaxItems: 100 <br />MinItems: 1 <br />Required: \{\} <br /> |
-| `strictPolicy` _boolean_ | StrictPolicy requires branches to be up to date with the base branch before merging.<br />When enabled, branches must include the latest changes from the base branch.<br />This prevents merge conflicts but may require additional merges/rebases. | false | Optional: \{\} <br /> |
+| `strictPolicy` _boolean_ | StrictPolicy requires branches to be up to date with the base branch before merging.<br />When enabled, branches must include the latest changes from the base branch.<br />This prevents merge conflicts but may require additional merges/rebases. |  | Optional: \{\} <br /> |
 
 
 #### RuleWorkflow
@@ -1103,14 +1103,14 @@ _Appears in:_
 
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
-| `creation` _boolean_ | Creation prevents the creation of matching refs.<br />When enabled, users cannot create branches or tags matching the ruleset target. | false | Optional: \{\} <br /> |
-| `update` _boolean_ | Update prevents updates to matching refs.<br />When enabled, users cannot push commits to matching branches. | false | Optional: \{\} <br /> |
-| `deletion` _boolean_ | Deletion prevents deletion of matching refs.<br />When enabled, users cannot delete matching branches or tags. | false | Optional: \{\} <br /> |
-| `requiredLinearHistory` _boolean_ | RequiredLinearHistory requires branches to have a linear commit history.<br />When enabled, merge commits are not allowed; only rebasing and fast-forward merges are permitted. | false | Optional: \{\} <br /> |
-| `requiredSignatures` _boolean_ | RequiredSignatures requires commits to be signed with a verified signature.<br />When enabled, only commits signed with GPG, SSH, or S/MIME are allowed.<br />See: https://docs.github.com/en/authentication/managing-commit-signature-verification | false | Optional: \{\} <br /> |
+| `creation` _boolean_ | Creation prevents the creation of matching refs.<br />When enabled, users cannot create branches or tags matching the ruleset target. |  | Optional: \{\} <br /> |
+| `update` _boolean_ | Update prevents updates to matching refs.<br />When enabled, users cannot push commits to matching branches. |  | Optional: \{\} <br /> |
+| `deletion` _boolean_ | Deletion prevents deletion of matching refs.<br />When enabled, users cannot delete matching branches or tags. |  | Optional: \{\} <br /> |
+| `requiredLinearHistory` _boolean_ | RequiredLinearHistory requires branches to have a linear commit history.<br />When enabled, merge commits are not allowed; only rebasing and fast-forward merges are permitted. |  | Optional: \{\} <br /> |
+| `requiredSignatures` _boolean_ | RequiredSignatures requires commits to be signed with a verified signature.<br />When enabled, only commits signed with GPG, SSH, or S/MIME are allowed.<br />See: https://docs.github.com/en/authentication/managing-commit-signature-verification |  | Optional: \{\} <br /> |
 | `pullRequest` _[PullRequestRule](#pullrequestrule)_ | PullRequest defines pull request requirements for merging.<br />See: https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches#require-pull-request-reviews-before-merging |  | Optional: \{\} <br /> |
 | `requiredStatusChecks` _[RequiredStatusChecks](#requiredstatuschecks)_ | RequiredStatusChecks defines status checks that must pass before merging.<br />See: https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches#require-status-checks-before-merging |  | Optional: \{\} <br /> |
-| `nonFastForward` _boolean_ | NonFastForward prevents non-fast-forward updates.<br />When enabled, only fast-forward pushes are allowed, preventing force pushes. | false | Optional: \{\} <br /> |
+| `nonFastForward` _boolean_ | NonFastForward prevents non-fast-forward updates.<br />When enabled, only fast-forward pushes are allowed, preventing force pushes. |  | Optional: \{\} <br /> |
 | `commitMessagePattern` _[PatternRule](#patternrule)_ | CommitMessagePattern enforces a pattern for commit messages.<br />Use this to enforce commit message conventions like Conventional Commits. |  | Optional: \{\} <br /> |
 | `commitAuthorEmailPattern` _[PatternRule](#patternrule)_ | CommitAuthorEmailPattern enforces a pattern for commit author email addresses.<br />Use this to ensure commits come from verified email domains. |  | Optional: \{\} <br /> |
 | `committerEmailPattern` _[PatternRule](#patternrule)_ | CommitterEmailPattern enforces a pattern for committer email addresses. |  | Optional: \{\} <br /> |
@@ -1549,7 +1549,7 @@ _Appears in:_
 
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
-| `doNotEnforceOnCreate` _boolean_ | DoNotEnforceOnCreate disables enforcement of this rule for newly created refs.<br />When true, the workflow requirement is not enforced on the first push creating the ref. | false | Optional: \{\} <br /> |
+| `doNotEnforceOnCreate` _boolean_ | DoNotEnforceOnCreate disables enforcement of this rule for newly created refs.<br />When true, the workflow requirement is not enforced on the first push creating the ref. |  | Optional: \{\} <br /> |
 | `workflows` _[RuleWorkflow](#ruleworkflow) array_ | Workflows lists the required workflows that must pass. |  | MaxItems: 100 <br />MinItems: 1 <br />Required: \{\} <br /> |
 
 

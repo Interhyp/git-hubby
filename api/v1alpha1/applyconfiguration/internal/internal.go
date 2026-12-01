@@ -294,11 +294,9 @@ var schemaYAML = typed.YAMLObject(`types:
     - name: reviewDraftPullRequests
       type:
         scalar: boolean
-      default: true
     - name: reviewOnPush
       type:
         scalar: boolean
-      default: true
 - name: com.github.Interhyp.git-hubby.api.v1alpha1.CustomPropertyValue
   map:
     fields:
@@ -556,22 +554,18 @@ var schemaYAML = typed.YAMLObject(`types:
     - name: dismissStaleReviewsOnPush
       type:
         scalar: boolean
-      default: false
     - name: requireCodeOwnerReviews
       type:
         scalar: boolean
-      default: false
     - name: requireLastPushApproval
       type:
         scalar: boolean
-      default: false
     - name: requiredApprovingReviewCount
       type:
         scalar: numeric
     - name: requiredReviewThreadResolution
       type:
         scalar: boolean
-      default: false
     - name: requiredReviewers
       type:
         list:
@@ -857,7 +851,6 @@ var schemaYAML = typed.YAMLObject(`types:
     - name: strictPolicy
       type:
         scalar: boolean
-      default: false
 - name: com.github.Interhyp.git-hubby.api.v1alpha1.RuleWorkflow
   map:
     fields:
@@ -949,26 +942,21 @@ var schemaYAML = typed.YAMLObject(`types:
     - name: creation
       type:
         scalar: boolean
-      default: false
     - name: deletion
       type:
         scalar: boolean
-      default: false
     - name: nonFastForward
       type:
         scalar: boolean
-      default: false
     - name: pullRequest
       type:
         namedType: com.github.Interhyp.git-hubby.api.v1alpha1.PullRequestRule
     - name: requiredLinearHistory
       type:
         scalar: boolean
-      default: false
     - name: requiredSignatures
       type:
         scalar: boolean
-      default: false
     - name: requiredStatusChecks
       type:
         namedType: com.github.Interhyp.git-hubby.api.v1alpha1.RequiredStatusChecks
@@ -978,7 +966,6 @@ var schemaYAML = typed.YAMLObject(`types:
     - name: update
       type:
         scalar: boolean
-      default: false
     - name: workflows
       type:
         namedType: com.github.Interhyp.git-hubby.api.v1alpha1.WorkflowsRule
@@ -1271,7 +1258,6 @@ var schemaYAML = typed.YAMLObject(`types:
     - name: doNotEnforceOnCreate
       type:
         scalar: boolean
-      default: false
     - name: workflows
       type:
         list:

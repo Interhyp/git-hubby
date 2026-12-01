@@ -23,8 +23,10 @@ package v1alpha1
 // CopilotCodeReviewRule defines the automatic pull request review by GitHub Copilot.
 type CopilotCodeReviewRuleApplyConfiguration struct {
 	// ReviewOnPush configures Copilot to automatically review each new push to the pull request.
+	// Defaults to true if unset.
 	ReviewOnPush *bool `json:"reviewOnPush,omitempty"`
 	// ReviewDraftPullRequests configures Copilot to automatically review draft pull requests before they are marked as ready for review.
+	// Defaults to true if unset.
 	ReviewDraftPullRequests *bool `json:"reviewDraftPullRequests,omitempty"`
 }
 
