@@ -11,7 +11,7 @@ type Category string
 const (
 	// CategoryCore covers all general REST API calls. This is the primary category for git-hubby.
 	CategoryCore Category = "core"
-	// CategoryGraphQL covers GraphQL API calls (/graphql). Planned for future use.
+	// CategoryGraphQL covers GraphQL API calls (/graphql).
 	CategoryGraphQL Category = "graphql"
 	// CategorySearch covers general Search API calls (/search/*).
 	CategorySearch Category = "search"

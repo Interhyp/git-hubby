@@ -1,11 +1,15 @@
 package ghclient
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/Interhyp/git-hubby/internal/ratelimit"
+	"github.com/google/go-github/v93/github"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 )
@@ -14,6 +18,19 @@ import (
 type stubTransport struct {
 	resp *http.Response
 	err  error
+}
+
+// rateLimitRefreshClient supplies a rate-limit response to the client factory.
+type rateLimitRefreshClient struct {
+	GitHubClient
+	limits *github.RateLimits
+	calls  int
+}
+
+// GetRateLimit records the refresh and returns the configured response.
+func (c *rateLimitRefreshClient) GetRateLimit(context.Context) (*github.RateLimits, error) {
+	c.calls++
+	return c.limits, nil
 }
 
 func (s *stubTransport) RoundTrip(_ *http.Request) (*http.Response, error) {
@@ -57,6 +74,29 @@ var _ = Describe("rateLimitTrackerTransport", func() {
 	}
 
 	Describe("RoundTrip", func() {
+
+		It("stalls GraphQL without blocking REST or the free quota refresh", func() {
+			registry.Update(orgLogin, ratelimit.CategoryGraphQL, 0, 5000, resetAt, appID)
+			attempts := 0
+			tracker := newRateLimitTrackerTransport(graphQLTestTransport(func(req *http.Request) (*http.Response, error) {
+				attempts++
+				return graphQLTestResponse(req, http.StatusOK, `{}`), nil
+			}), orgLogin, appID, registry)
+			req, err := http.NewRequest(http.MethodPost, "https://api.github.com/graphql", strings.NewReader("{}"))
+			Expect(err).NotTo(HaveOccurred())
+			_, err = tracker.RoundTrip(req)
+			var rateErr *RateLimitedError
+			Expect(errors.As(err, &rateErr)).To(BeTrue())
+			Expect(attempts).To(BeZero())
+
+			for _, path := range []string{"/rate_limit", "/orgs/my-org"} {
+				resp, err := tracker.RoundTrip(makeRequest(path))
+				Expect(err).NotTo(HaveOccurred())
+				Expect(resp.Body.Close()).To(Succeed())
+			}
+			Expect(attempts).To(Equal(2))
+		})
+
 		Context("with complete rate limit headers", func() {
 			It("updates the registry for the core category", func() {
 				stub := &stubTransport{resp: buildStubResponse(200, map[string]string{
@@ -107,6 +147,24 @@ var _ = Describe("rateLimitTrackerTransport", func() {
 
 				Expect(registry.GetCategoryState(orgLogin, ratelimit.CategoryGraphQL)).NotTo(BeNil())
 				Expect(registry.GetCategoryState(orgLogin, ratelimit.CategoryCore)).To(BeNil())
+			})
+		})
+
+		var _ = Describe("Factory rate-limit checks", func() {
+			It("refreshes stale REST quota and stalls when the refreshed budget is low", func() {
+				registry := ratelimit.NewOrgRateLimitRegistry(ratelimit.DefaultOrgRegistryConfig())
+				reset := time.Now().Add(time.Hour)
+				client := &rateLimitRefreshClient{limits: &github.RateLimits{
+					Core: &github.Rate{Remaining: 99, Limit: 5000, Reset: github.Timestamp{Time: reset}},
+				}}
+				factory := &CachingGitHubClientFactory{orgRegistry: registry}
+
+				_, err := factory.checkRateLimit(context.Background(), "my-org", 42, client)
+				var rateErr *RateLimitedError
+				Expect(errors.As(err, &rateErr)).To(BeTrue())
+				Expect(rateErr.ResetTime).To(BeTemporally("~", reset.Add(ratelimit.DefaultResetGracePeriod), time.Second))
+				Expect(client.calls).To(Equal(1))
+				Expect(registry.GetState("my-org").AppID).To(Equal(int64(42)))
 			})
 		})
 

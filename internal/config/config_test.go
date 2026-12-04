@@ -52,6 +52,16 @@ var _ = Describe("Config", func() {
 			Expect(c.GitHubStateRequeueInterval()).To(Equal(15 * time.Minute))
 			Expect(c.RateLimitConfig.ResetGracePeriod()).To(Equal(10 * time.Second))
 			Expect(c.RateLimitConfig.StalenessThreshold()).To(Equal(5 * time.Minute))
+			Expect(c.RateLimitConfig.StallThresholdGraphQL).To(Equal(100))
+		})
+
+		It("allows configuring the GraphQL stall threshold", func() {
+			GinkgoT().Setenv("WATCH_NAMESPACE", "ns")
+			GinkgoT().Setenv("APP_CREDENTIALS_SECRET_NAMESPACE", "ns")
+			GinkgoT().Setenv("RATE_LIMIT_STALL_THRESHOLD_GRAPHQL", "25")
+			c, err := Parse()
+			Expect(err).NotTo(HaveOccurred())
+			Expect(c.RateLimitConfig.StallThresholdGraphQL).To(Equal(25))
 		})
 	})
 })

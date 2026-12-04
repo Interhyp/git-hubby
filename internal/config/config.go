@@ -31,6 +31,8 @@ type Features struct {
 type RateLimitConfig struct {
 	// StallThresholdCore is the minimum core API calls remaining before stalling an org.
 	StallThresholdCore int `env:"RATE_LIMIT_STALL_THRESHOLD_CORE" envDefault:"100"`
+	// StallThresholdGraphQL is the minimum GraphQL points remaining before stalling GraphQL requests.
+	StallThresholdGraphQL int `env:"RATE_LIMIT_STALL_THRESHOLD_GRAPHQL" envDefault:"100"`
 	// ResetGracePeriodSeconds is added to the GitHub reset time before allowing reconciliation to resume.
 	// Use ResetGracePeriod to get it as a duration.
 	ResetGracePeriodSeconds int `env:"RATE_LIMIT_RESET_GRACE_PERIOD_SECONDS" envDefault:"10"`

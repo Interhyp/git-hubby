@@ -18,6 +18,7 @@ import (
 	"github.com/gofri/go-github-ratelimit/v2/github_ratelimit"
 	"github.com/gofri/go-github-ratelimit/v2/github_ratelimit/github_primary_ratelimit"
 	"github.com/google/go-github/v93/github"
+	"github.com/shurcooL/githubv4"
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/metric/noop"
@@ -180,12 +181,15 @@ func (m *CachingGitHubClientFactory) GetClient(ctx context.Context, cacheKey str
 
 	log.Info("Creating new GitHub client")
 
-	ghClient, err := m.createClient(ctx, app.InstallationID, secretName, cacheKey)
+	ghClient, graphQLClient, err := m.createClient(ctx, app.InstallationID, secretName, cacheKey)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create GitHub client for key %s: %w", cacheKey, err)
 	}
 
-	var clientToCache GitHubClient = &GitHubClientWrapper{client: ghClient}
+	// Keep the paired REST and GraphQL clients together in the cache.
+	var clientToCache GitHubClient = &GitHubClientWrapper{
+		client: ghClient, graphQLClient: graphQLClient,
+	}
 	if m.config.ResponseCacheTTL > 0 {
 		clientToCache = NewCachingClient(clientToCache, m.config.ResponseCacheTTL)
 	}
@@ -208,28 +212,12 @@ func (m *CachingGitHubClientFactory) checkRateLimit(ctx context.Context, orgLogi
 	if m.orgRegistry == nil {
 		return ghClient, nil
 	}
-	log := logf.FromContext(ctx)
-
-	// Fast path: stall already known from tracked response headers.
-	if stalled, delay := m.orgRegistry.ShouldStall(orgLogin); stalled {
-		log.V(1).Info("Per-org rate limit stall detected, requeuing", "org", orgLogin, "delay", delay)
-		return nil, &RateLimitedError{ResetTime: time.Now().Add(delay)}
+	// GraphQL is checked when it is used, so its quota does not block REST-only reconciliations.
+	if err := checkTrackedRateLimit(ctx, m.orgRegistry, orgLogin, installationID,
+		func() bool { return m.orgRegistry.IsStale(orgLogin) },
+		ghClient.GetRateLimit, ratelimit.CategoryCore, ratelimit.CategorySearch, ratelimit.CategoryCodeSearch); err != nil {
+		return nil, err
 	}
-
-	// Slow path: registry data is stale — refresh via GET /rate_limit (free endpoint).
-	if m.orgRegistry.IsStale(orgLogin) {
-		rl, rlErr := ghClient.GetRateLimit(ctx)
-		if rlErr != nil {
-			log.V(1).Info("Could not refresh rate limit registry, continuing without refresh", "org", orgLogin, "error", rlErr)
-		} else {
-			m.orgRegistry.UpdateFromRateLimitResponse(orgLogin, rl, installationID)
-			if stalled, delay := m.orgRegistry.ShouldStall(orgLogin); stalled {
-				log.V(1).Info("Per-org rate limit stall detected after refresh, requeuing", "org", orgLogin, "delay", delay)
-				return nil, &RateLimitedError{ResetTime: time.Now().Add(delay)}
-			}
-		}
-	}
-
 	return ghClient, nil
 }
 
@@ -256,8 +244,9 @@ func (m *CachingGitHubClientFactory) SetOrgRateLimitRegistry(registry *ratelimit
 
 // createClient creates a new GitHub client with proper middleware setup.
 // orgLogin is used to label the rate limit tracker transport so the registry
-// can attribute response headers to the correct organization.
-func (m *CachingGitHubClientFactory) createClient(ctx context.Context, installationID int64, secretName string, orgLogin string) (*github.Client, error) {
+// can attribute response headers to the correct organization. The REST and
+// GraphQL clients share the credentials and middleware.
+func (m *CachingGitHubClientFactory) createClient(ctx context.Context, installationID int64, secretName string, orgLogin string) (*github.Client, *githubv4.Client, error) {
 	log := logf.FromContext(ctx)
 	log.Info("Creating GitHub client with middleware stack")
 
@@ -267,43 +256,54 @@ func (m *CachingGitHubClientFactory) createClient(ctx context.Context, installat
 		secret, err := m.secretProvider(ctx, secretName)
 		if err != nil {
 			log.Error(err, "failed to get GitHub app credentials secret", "secretName", secretName)
-			return nil, err
+			return nil, nil, err
 		}
 		if secret == nil {
-			return nil, errors.New("GitHub app credentials secret cannot be nil")
+			return nil, nil, errors.New("GitHub app credentials secret cannot be nil")
 		}
 		parsedCreds, err := parseCredentials(*secret)
 		if err != nil {
 			log.Error(err, "failed to prepare GitHub app credentials")
-			return nil, err
+			return nil, nil, err
 		}
 		m.credentials[secretName] = parsedCreds
 		creds = parsedCreds
 	}
 
-	ghClient, err := m.buildClientWithMiddleware(installationID, creds, orgLogin)
+	// Build both API clients from the same credentials and organization identity.
+	ghClient, graphQLClient, err := m.buildClientWithMiddleware(installationID, creds, orgLogin)
 	if err != nil {
 		log.Error(err, "failed to create GitHub client")
-		return nil, err
+		return nil, nil, err
 	}
-	return ghClient, nil
+	return ghClient, graphQLClient, nil
 }
 
-// buildClientWithMiddleware creates a GitHub client with the full middleware stack
-func (m *CachingGitHubClientFactory) buildClientWithMiddleware(appInstallationID int64, creds *AppCredentials, orgLogin string) (*github.Client, error) {
-	return github.NewClient(
-		github.WithHTTPClient(&http.Client{
-			Transport: m.buildMiddlewareStack(creds, appInstallationID, orgLogin),
-			Timeout:   m.config.Timeout,
-		}),
+// buildClientWithMiddleware creates REST and GraphQL clients sharing the same middleware stack.
+func (m *CachingGitHubClientFactory) buildClientWithMiddleware(appInstallationID int64, creds *AppCredentials, orgLogin string) (*github.Client, *githubv4.Client, error) {
+	// Reuse one transport so both clients share authentication, metrics, and limiter state.
+	transport, tracker := m.buildMiddlewareStack(creds, appInstallationID, orgLogin)
+	restClient, err := github.NewClient(
+		github.WithHTTPClient(&http.Client{Transport: transport, Timeout: m.config.Timeout}),
 		github.WithDisableRateLimitCheck(),
 	)
+	if err != nil {
+		return nil, nil, err
+	}
+	// The tracker uses the REST client to refresh GraphQL quota when needed.
+	tracker.restClient = restClient
+	graphQLClient := githubv4.NewClient(&http.Client{
+		Transport: transport,
+		Timeout:   m.config.Timeout,
+	})
+	return restClient, graphQLClient, nil
 }
 
 // buildMiddlewareStack constructs the HTTP transport middleware stack.
 // Rate limit state is shared per GitHub App ID so installations of the same App share a quota bucket.
-// If the factory has an OrgRateLimitRegistry, a tracker transport is inserted to record response headers.
-func (m *CachingGitHubClientFactory) buildMiddlewareStack(creds *AppCredentials, appInstallationID int64, orgLogin string) http.RoundTripper {
+// If the factory has an OrgRateLimitRegistry, a tracker transport records response headers.
+// The tracker also handles GraphQL rate-limit responses.
+func (m *CachingGitHubClientFactory) buildMiddlewareStack(creds *AppCredentials, appInstallationID int64, orgLogin string) (http.RoundTripper, *rateLimitTrackerTransport) {
 	// Start with the base transport
 	rt := http.DefaultTransport
 
@@ -319,10 +319,9 @@ func (m *CachingGitHubClientFactory) buildMiddlewareStack(creds *AppCredentials,
 	// Authentication
 	rt = AuthorizeGitHubAccess(rt, creds.AppID, appInstallationID, creds.PrivateKey, AuthOptions{Resilient: m.config.ResilientAuth})
 
-	// Per-org rate limit header tracking (inserted above auth so it sees authenticated responses)
-	if m.orgRegistry != nil {
-		rt = newRateLimitTrackerTransport(rt, orgLogin, creds.AppID, m.orgRegistry)
-	}
+	// Track both APIs above auth so responses can be attributed to their organization.
+	tracker := newRateLimitTrackerTransport(rt, orgLogin, creds.AppID, m.orgRegistry)
+	rt = tracker
 
 	// OpenTelemetry instrumentation below retry and pagination, so that every request attempt and page is measured
 	// individually. The duration includes waiting in the secondary rate limiter below.
@@ -332,6 +331,10 @@ func (m *CachingGitHubClientFactory) buildMiddlewareStack(creds *AppCredentials,
 	retryFn := rehttp.RetryAll(
 		rehttp.RetryStatusInterval(500, 600), // 5xx server errors
 		rehttp.RetryMaxRetries(5),
+		// GraphQL requests can be mutations, so do not replay them on a 5xx response.
+		func(attempt rehttp.Attempt) bool {
+			return attempt.Request.Context().Value(graphQLRequestKey{}) == nil
+		},
 	)
 	delayFn := rehttp.ExpJitterDelay(5*time.Second, 30*time.Second)
 	rt = rehttp.NewTransport(rt, retryFn, delayFn)
@@ -339,7 +342,7 @@ func (m *CachingGitHubClientFactory) buildMiddlewareStack(creds *AppCredentials,
 	// Pagination handling
 	rt = githubpagination.New(rt, githubpagination.WithPerPage(30))
 
-	return rt
+	return rt, tracker
 }
 
 // meterProvider returns the provider for the HTTP client metrics, or a no-op provider if metrics are disabled.

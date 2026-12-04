@@ -14,6 +14,8 @@ import (
 const (
 	// DefaultCoreStallThreshold is the minimum core API calls remaining before stalling.
 	DefaultCoreStallThreshold = 100
+	// DefaultGraphQLStallThreshold is the minimum GraphQL points remaining before stalling.
+	DefaultGraphQLStallThreshold = 100
 	// DefaultResetGracePeriod is added to the GitHub reset time before resuming reconciliation.
 	DefaultResetGracePeriod = 10 * time.Second
 	// DefaultStalenessThreshold is how old registry data can be before it is considered stale.
@@ -73,7 +75,8 @@ func NewOrgRateLimitRegistry(registryConfig OrgRegistryConfig) *OrgRateLimitRegi
 func DefaultOrgRegistryConfig() OrgRegistryConfig {
 	return OrgRegistryConfig{
 		CategoryThresholds: map[Category]int{
-			CategoryCore: DefaultCoreStallThreshold,
+			CategoryCore:    DefaultCoreStallThreshold,
+			CategoryGraphQL: DefaultGraphQLStallThreshold,
 		},
 		ResetGracePeriod:   DefaultResetGracePeriod,
 		StalenessThreshold: DefaultStalenessThreshold,
@@ -89,14 +92,11 @@ func DefaultOrgRegistryConfig() OrgRegistryConfig {
 // RATE_LIMIT_STALL_THRESHOLD_<CATEGORY> env var to config.RateLimitConfig and wire it here.
 func ConfiguredThresholds(cfg config.Config) map[Category]int {
 	return map[Category]int{
-		CategoryCore: cfg.RateLimitConfig.StallThresholdCore,
-		// Non-core categories are monitored (tracked in the registry and warned about at
-		// runtime) but have no env-configurable threshold yet. When the operator starts
-		// using search/graphql endpoints, add their threshold fields to config.RateLimitConfig
-		// and wire them here.
+		CategoryCore:    cfg.RateLimitConfig.StallThresholdCore,
+		CategoryGraphQL: cfg.RateLimitConfig.StallThresholdGraphQL,
+		// Search categories are tracked but do not yet have configurable thresholds.
 		CategorySearch:     0,
 		CategoryCodeSearch: 0,
-		CategoryGraphQL:    0,
 	}
 }
 
@@ -271,6 +271,21 @@ func (r *OrgRateLimitRegistry) IsStale(orgLogin string) bool {
 		return true
 	}
 	return time.Since(mostRecent) > r.config.StalenessThreshold
+}
+
+// IsCategoryStale reports whether an organization has no recent observation for
+// the specified category, regardless of updates to its other categories.
+func (r *OrgRateLimitRegistry) IsCategoryStale(orgLogin string, category Category) bool {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+
+	state, exists := r.states[orgLogin]
+	if !exists {
+		return true
+	}
+	// Missing or expired category data requires a fresh rate-limit observation.
+	catState, exists := state.Categories[category]
+	return !exists || catState.LastUpdated.IsZero() || time.Since(catState.LastUpdated) > r.config.StalenessThreshold
 }
 
 // GetState returns a snapshot of the rate limit state for an org, or nil if none exists.

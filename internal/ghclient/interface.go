@@ -4,13 +4,14 @@ import (
 	"context"
 
 	"github.com/google/go-github/v93/github"
+	"github.com/shurcooL/githubv4"
 )
 
 // GitHubClient defines the interface for GitHub operations used by reconcilers.
 //
-// RATE LIMIT CATEGORIES: All methods in this interface currently use the "core" REST API
-// category. If you add a method that calls a different GitHub API category (search, code_search,
-// graphql), you MUST also:
+// RATE LIMIT CATEGORIES: REST methods use the "core" category; GraphQL methods use
+// "graphql". If you add a method that calls another GitHub API category (search, code_search),
+// you MUST also:
 //  1. Ensure the category is listed in ratelimit.MonitoredCategories
 //  2. Ensure a RATE_LIMIT_STALL_THRESHOLD_<CATEGORY> env var exists in config.RateLimitConfig
 //  3. Wire it in ratelimit.ConfiguredThresholds()
@@ -23,6 +24,11 @@ import (
 // MonitoredCategories. The rateLimitTrackerTransport will log a runtime warning if it
 // observes traffic for an uncovered category.
 type GitHubClient interface {
+	// QueryGraphQL executes one query into a pointer to a githubv4 query struct.
+	QueryGraphQL(ctx context.Context, query any, variables map[string]any) error
+	// MutateGraphQL executes one mutation into a pointer to a githubv4 mutation struct.
+	MutateGraphQL(ctx context.Context, mutation any, input githubv4.Input, variables map[string]any) error
+
 	// Organization operations
 	GetOrganization(ctx context.Context, org string) (*github.Organization, error)
 	EditOrganization(ctx context.Context, org string, organization *github.Organization) (*github.Organization, error)

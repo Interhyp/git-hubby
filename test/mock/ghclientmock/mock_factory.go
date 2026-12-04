@@ -8,10 +8,29 @@ import (
 
 	"github.com/Interhyp/git-hubby/internal/ghclient"
 	"github.com/google/go-github/v93/github"
+	"github.com/shurcooL/githubv4"
 )
 
 type GitHubMockClientFactory struct {
 	mockClient ghclient.GitHubClient
+}
+
+// QueryGraphQL delegates to the configured mock implementation.
+func (m *MockGitHubClientWrapper) QueryGraphQL(ctx context.Context, query any, variables map[string]any) error {
+	// Fail explicitly when a test has not configured the operation.
+	if m.QueryGraphQLFunc == nil {
+		return errors.New("mock QueryGraphQL is not configured")
+	}
+	return m.QueryGraphQLFunc(ctx, query, variables)
+}
+
+// MutateGraphQL delegates to the configured mock implementation.
+func (m *MockGitHubClientWrapper) MutateGraphQL(ctx context.Context, mutation any, input githubv4.Input, variables map[string]any) error {
+	// Fail explicitly when a test has not configured the operation.
+	if m.MutateGraphQLFunc == nil {
+		return errors.New("mock MutateGraphQL is not configured")
+	}
+	return m.MutateGraphQLFunc(ctx, mutation, input, variables)
 }
 
 func NewGitHubMockClientFactory(mockClient *MockGitHubClientWrapper) *GitHubMockClientFactory {
@@ -36,6 +55,10 @@ func (m *GitHubMockClientFactory) GetGitHubClientAndCheckRateLimit(_ context.Con
 
 // MockGitHubClientWrapper is a mock implementation of GitHubClientWrapper for testing
 type MockGitHubClientWrapper struct {
+	// GraphQL mocks are supplied by each test and receive the typed query or mutation.
+	QueryGraphQLFunc  func(ctx context.Context, query any, variables map[string]any) error
+	MutateGraphQLFunc func(ctx context.Context, mutation any, input githubv4.Input, variables map[string]any) error
+
 	// Organization mocks
 	GetOrganizationFunc                            func(ctx context.Context, org string) (*github.Organization, error)
 	EditOrganizationFunc                           func(ctx context.Context, org string, organization *github.Organization) (*github.Organization, error)

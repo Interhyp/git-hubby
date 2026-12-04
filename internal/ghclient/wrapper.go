@@ -9,12 +9,14 @@ import (
 	"github.com/bradleyfalzon/ghinstallation/v2"
 	"github.com/gofri/go-github-pagination/githubpagination"
 	"github.com/google/go-github/v93/github"
+	"github.com/shurcooL/githubv4"
 )
 
 // GitHubClientWrapper is the production implementation of GitHubClient using the real GitHub API.
 // It handles closing of the response body and supplying http error codes in the case of http errors.
 type GitHubClientWrapper struct {
-	client *github.Client
+	client        *github.Client
+	graphQLClient *githubv4.Client
 }
 
 // Organization operations
@@ -657,7 +659,13 @@ func (g *GitHubClientWrapper) GetSelectedRepositoriesForRunnerGroup(ctx context.
 // Rate Limit operations
 
 func (g *GitHubClientWrapper) GetRateLimit(ctx context.Context) (*github.RateLimits, error) {
-	result, response, err := g.client.RateLimit.Get(ctx)
+	return getRateLimit(ctx, g.client)
+}
+
+// getRateLimit fetches quota information using the same response handling as REST operations.
+func getRateLimit(ctx context.Context, client *github.Client) (*github.RateLimits, error) {
+	// Share REST response cleanup and error conversion with the GraphQL transport.
+	result, response, err := client.RateLimit.Get(ctx)
 	defer _closeBody(response)
 	return result, _handleErrorResponse(response, err)
 }
