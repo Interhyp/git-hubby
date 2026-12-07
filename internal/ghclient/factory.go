@@ -181,7 +181,7 @@ func (m *CachingGitHubClientFactory) GetClient(ctx context.Context, cacheKey str
 
 	log.Info("Creating new GitHub client")
 
-	ghClient, graphQLClient, err := m.createClient(ctx, app.InstallationID, secretName, cacheKey)
+	ghClient, graphQLClient, err := m.createClients(ctx, app.InstallationID, secretName, cacheKey)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create GitHub client for key %s: %w", cacheKey, err)
 	}
@@ -294,13 +294,13 @@ func (m *CachingGitHubClientFactory) SetOrgRateLimitRegistry(registry *ratelimit
 	m.orgRegistry = registry
 }
 
-// createClient creates a new GitHub client with proper middleware setup.
+// createClients creates a new GitHub client with proper middleware setup.
 // orgLogin is used to label the rate limit tracker transport so the registry
 // can attribute response headers to the correct organization. The REST and
 // GraphQL clients share the credentials and middleware.
-func (m *CachingGitHubClientFactory) createClient(ctx context.Context, installationID int64, secretName string, orgLogin string) (*github.Client, *githubv4.Client, error) {
+func (m *CachingGitHubClientFactory) createClients(ctx context.Context, installationID int64, secretName string, orgLogin string) (*github.Client, *githubv4.Client, error) {
 	log := logf.FromContext(ctx)
-	log.Info("Creating GitHub client with middleware stack")
+	log.Info("Creating GitHub clients with middleware stack")
 
 	creds, ok := m.credentials[secretName]
 	if !ok {
@@ -323,17 +323,17 @@ func (m *CachingGitHubClientFactory) createClient(ctx context.Context, installat
 	}
 
 	// Build both API clients from the same credentials and organization identity.
-	ghClient, graphQLClient, err := m.buildClientWithMiddleware(installationID, creds, orgLogin)
+	ghClient, graphQLClient, err := m.buildClientsWithMiddleware(installationID, creds, orgLogin)
 	if err != nil {
-		log.Error(err, "failed to create GitHub client")
+		log.Error(err, "failed to create GitHub clients")
 		return nil, nil, err
 	}
 	return ghClient, graphQLClient, nil
 }
 
-// buildClientWithMiddleware creates REST and GraphQL clients on top of one shared core transport.
+// buildClientsWithMiddleware creates REST and GraphQL clients on top of one shared core transport.
 // Only the REST client adds retries and pagination.
-func (m *CachingGitHubClientFactory) buildClientWithMiddleware(appInstallationID int64, creds *AppCredentials, orgLogin string) (*github.Client, *githubv4.Client, error) {
+func (m *CachingGitHubClientFactory) buildClientsWithMiddleware(appInstallationID int64, creds *AppCredentials, orgLogin string) (*github.Client, *githubv4.Client, error) {
 	// Reuse one transport so both clients share authentication, metrics, and limiter state.
 	core := m.buildCoreTransport(creds, appInstallationID, orgLogin)
 	restClient, err := github.NewClient(
