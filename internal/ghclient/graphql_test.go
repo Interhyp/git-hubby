@@ -529,7 +529,7 @@ var _ = Describe("GitHub GraphQL client", func() {
 		Expect(client.QueryGraphQL(ctx, nil, nil)).To(MatchError(ContainSubstring("non-nil pointer")))
 		Expect(client.QueryGraphQL(ctx, query, nil)).To(MatchError(ContainSubstring("non-nil pointer")))
 		Expect(client.QueryGraphQL(ctx, &query, map[string]any{"cursor": nil})).To(MatchError(ContainSubstring("typed nil")))
-		Expect(client.MutateGraphQL(ctx, &query, nil, nil)).To(MatchError(ContainSubstring("typed nil")))
+		Expect(client.MutateGraphQL(ctx, &query, nil, nil)).To(MatchError(ContainSubstring("input cannot be nil")))
 		Expect(attempts).To(Equal(1))
 	})
 

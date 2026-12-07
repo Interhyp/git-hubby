@@ -100,12 +100,12 @@ func (g *GitHubClientWrapper) QueryGraphQL(ctx context.Context, query any, varia
 // MutateGraphQL executes one githubv4 mutation into a pointer to a mutation struct.
 // It supplies input as the $input variable without modifying the caller's variables.
 func (g *GitHubClientWrapper) MutateGraphQL(ctx context.Context, mutation any, input githubv4.Input, variables map[string]any) error {
+	// githubv4 derives the $input variable type by reflection, which fails for an untyped nil.
+	if input == nil {
+		return errors.New("GitHub GraphQL mutation input cannot be nil")
+	}
 	// githubv4 writes the input into its variables map, so isolate the caller's map first.
 	variables = maps.Clone(variables)
-	if variables == nil {
-		variables = make(map[string]any)
-	}
-	variables["input"] = input
 	return g.executeGraphQL(ctx, mutation, variables, func(ctx context.Context) error {
 		return g.graphQLClient.Mutate(ctx, mutation, input, variables)
 	})
