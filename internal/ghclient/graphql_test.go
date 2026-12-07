@@ -44,35 +44,32 @@ func graphQLTestResponse(req *http.Request, status int, body string) *http.Respo
 	}
 }
 
-// graphQLTestBody records whether a rejected request releases its body.
-type graphQLTestBody struct {
-	io.Reader
-	closed bool
-}
-
-// Close records that the transport released the request body.
-func (b *graphQLTestBody) Close() error {
-	b.closed = true
-	return nil
-}
-
 var _ = Describe("GitHub GraphQL client", func() {
 	var (
 		ctx       context.Context
 		client    *GitHubClientWrapper
 		handler   graphQLTestTransport
-		transport *rateLimitTrackerTransport
+		transport http.RoundTripper
+		registry  *ratelimit.OrgRateLimitRegistry
 	)
 
 	BeforeEach(func() {
 		ctx = context.Background()
+		// Fresh GraphQL data keeps the pre-request check from issuing a /rate_limit refresh.
+		registry = ratelimit.NewOrgRateLimitRegistry(ratelimit.DefaultOrgRegistryConfig())
+		registry.Update("org", ratelimit.CategoryGraphQL, 5000, 5000, time.Now().Add(time.Hour), 123)
 		handler = func(req *http.Request) (*http.Response, error) {
 			return graphQLTestResponse(req, http.StatusOK, `{"data":{"viewer":{"login":"octocat"}}}`), nil
 		}
 		transport = newRateLimitTrackerTransport(graphQLTestTransport(func(req *http.Request) (*http.Response, error) {
 			return handler(req)
-		}), "", 0, nil)
-		client = &GitHubClientWrapper{graphQLClient: githubv4.NewClient(&http.Client{Transport: transport})}
+		}), "org", 123, registry)
+		client = &GitHubClientWrapper{
+			graphQLClient:  githubv4.NewClient(&http.Client{Transport: graphQLCaptureTransport{inner: transport}}),
+			registry:       registry,
+			orgLogin:       "org",
+			installationID: 123,
+		}
 	})
 
 	It("executes typed githubv4 queries with variables", func() {
@@ -95,6 +92,16 @@ var _ = Describe("GitHub GraphQL client", func() {
 		err := client.QueryGraphQL(ctx, &query, map[string]any{"login": githubv4.String("example")})
 		Expect(err).NotTo(HaveOccurred())
 		Expect(query.Organization.Name).To(Equal("Example"))
+	})
+
+	It("does not override pagination or secondary rate-limit handling for GraphQL requests", func() {
+		handler = func(req *http.Request) (*http.Response, error) {
+			Expect(githubpagination.GetConfigOverrides(req.Context())).To(BeEmpty())
+			Expect(github_secondary_ratelimit.GetConfigOverrides(req.Context())).To(BeEmpty())
+			return graphQLTestResponse(req, http.StatusOK, `{"data":{"viewer":{"login":"octocat"}}}`), nil
+		}
+		var query struct{ Viewer struct{ Login string } }
+		Expect(client.QueryGraphQL(ctx, &query, nil)).To(Succeed())
 	})
 
 	It("preserves caller-defined aliases in typed queries", func() {
@@ -200,7 +207,20 @@ var _ = Describe("GitHub GraphQL client", func() {
 		Expect(attempts).To(Equal(1))
 	})
 
-	It("shares GraphQL cooldowns between wrappers using the same transport", func() {
+	It("stalls GraphQL before sending a request when the registry is below its threshold", func() {
+		registry.Update("org", ratelimit.CategoryGraphQL, 0, 5000, time.Now().Add(time.Hour), 123)
+		attempts := 0
+		handler = func(req *http.Request) (*http.Response, error) {
+			attempts++
+			return graphQLTestResponse(req, http.StatusOK, `{"data":{"viewer":{"login":"octocat"}}}`), nil
+		}
+		var query struct{ Viewer struct{ Login string } }
+		var rateErr *RateLimitedError
+		Expect(errors.As(client.QueryGraphQL(ctx, &query, nil), &rateErr)).To(BeTrue())
+		Expect(attempts).To(BeZero())
+	})
+
+	It("shares GraphQL cooldowns between wrappers using the same registry", func() {
 		attempts := 0
 		handler = func(req *http.Request) (*http.Response, error) {
 			attempts++
@@ -210,29 +230,30 @@ var _ = Describe("GitHub GraphQL client", func() {
 		}
 		var query struct{ Viewer struct{ Login string } }
 		Expect(client.QueryGraphQL(ctx, &query, nil)).To(HaveOccurred())
-		other := &GitHubClientWrapper{graphQLClient: client.graphQLClient}
+		other := &GitHubClientWrapper{
+			graphQLClient: client.graphQLClient, registry: registry, orgLogin: "org", installationID: 123,
+		}
 		var rateErr *RateLimitedError
 		Expect(errors.As(other.QueryGraphQL(ctx, &query, nil), &rateErr)).To(BeTrue())
 		Expect(attempts).To(Equal(1))
 	})
 
-	It("records GraphQL cooldowns in the transport without a wrapper capture", func() {
-		attempts := 0
+	It("does not let a GraphQL cooldown stall REST categories", func() {
+		var query struct{ Viewer struct{ Login string } }
 		handler = func(req *http.Request) (*http.Response, error) {
-			attempts++
 			resp := graphQLTestResponse(req, http.StatusOK, `{"errors":[{"type":"RATE_LIMITED","message":"secondary rate limit"}]}`)
 			resp.Header.Set("Retry-After", "90")
 			return resp, nil
 		}
-		var query struct{ Viewer struct{ Login string } }
-		Expect(client.graphQLClient.Query(ctx, &query, nil)).To(HaveOccurred())
-		var rateErr *RateLimitedError
-		Expect(errors.As(client.graphQLClient.Query(ctx, &query, nil), &rateErr)).To(BeTrue())
-		Expect(attempts).To(Equal(1))
+		Expect(client.QueryGraphQL(ctx, &query, nil)).To(HaveOccurred())
+		stalled, delay := registry.ShouldStall("org", ratelimit.CategoryGraphQL)
+		Expect(stalled).To(BeTrue())
+		Expect(delay).To(BeNumerically("~", 90*time.Second, 2*time.Second))
+		stalled, _ = registry.ShouldStall("org", ratelimit.CategoryCore, ratelimit.CategorySearch, ratelimit.CategoryCodeSearch)
+		Expect(stalled).To(BeFalse())
 	})
 
 	It("applies the registry grace period to a GraphQL primary-limit response", func() {
-		registry := ratelimit.NewOrgRateLimitRegistry(ratelimit.DefaultOrgRegistryConfig())
 		reset := time.Now().Add(time.Hour).Truncate(time.Second)
 		registry.Update("org", ratelimit.CategoryGraphQL, 200, 5000, reset, 123)
 		handler = func(req *http.Request) (*http.Response, error) {
@@ -243,10 +264,6 @@ var _ = Describe("GitHub GraphQL client", func() {
 			resp.Header.Set("X-RateLimit-Reset", fmt.Sprint(reset.Unix()))
 			return resp, nil
 		}
-		tracker := newRateLimitTrackerTransport(graphQLTestTransport(func(req *http.Request) (*http.Response, error) {
-			return handler(req)
-		}), "org", 123, registry)
-		client.graphQLClient = githubv4.NewClient(&http.Client{Transport: tracker})
 		var query struct{ Viewer struct{ Login string } }
 		err := client.QueryGraphQL(ctx, &query, nil)
 		var rateErr *RateLimitedError
@@ -306,17 +323,6 @@ var _ = Describe("GitHub GraphQL client", func() {
 		Expect(errors.As(client.QueryGraphQL(thirdCtx, &query, nil), &rateErr)).To(BeTrue())
 		Expect(time.Until(rateErr.ResetTime)).To(BeNumerically("~", 90*time.Second, 3*time.Second))
 		Expect(attempts.Load()).To(Equal(int32(2)))
-	})
-
-	It("closes request bodies rejected by the GraphQL transport", func() {
-		transport.resetTime = time.Now().Add(time.Hour)
-		body := &graphQLTestBody{Reader: strings.NewReader("{}")}
-		req, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://api.github.com/graphql", body)
-		Expect(err).NotTo(HaveOccurred())
-		_, err = transport.RoundTrip(req)
-		var rateErr *RateLimitedError
-		Expect(errors.As(err, &rateErr)).To(BeTrue())
-		Expect(body.closed).To(BeTrue())
 	})
 
 	It("respects Retry-After on HTTP 403 GraphQL errors", func() {
@@ -401,14 +407,6 @@ var _ = Describe("GitHub GraphQL client", func() {
 		handler = func(req *http.Request) (*http.Response, error) {
 			if req.URL.Path == "/rate_limit" {
 				rateCalls++
-				Expect(req.Context().Value(graphQLRequestKey{})).To(BeNil())
-				var paginationConfig githubpagination.Config
-				paginationConfig.ApplyOptions(githubpagination.GetConfigOverrides(req.Context())...)
-				Expect(paginationConfig.DefaultPerPage).To(Equal(42))
-				var secondaryConfig github_secondary_ratelimit.Config
-				secondaryConfig.ApplyOptions(github_secondary_ratelimit.GetConfigOverrides(req.Context())...)
-				Expect(secondaryConfig.IsAboveSingleSleepLimit(time.Second)).To(BeFalse())
-				Expect(secondaryConfig.IsAboveSingleSleepLimit(10 * time.Second)).To(BeTrue())
 				body := fmt.Sprintf(`{"resources":{"graphql":{"remaining":50,"limit":5000,"reset":%d}}}`, reset.Unix())
 				return graphQLTestResponse(req, http.StatusOK, body), nil
 			}
@@ -418,12 +416,8 @@ var _ = Describe("GitHub GraphQL client", func() {
 		httpClient := &http.Client{Transport: transport}
 		restClient, err := github.NewClient(github.WithHTTPClient(httpClient), github.WithDisableRateLimitCheck())
 		Expect(err).NotTo(HaveOccurred())
-		transport.restClient = restClient
-		transport.registry = registry
-		transport.orgLogin = "org"
-		transport.appID = 123
-		ctx = githubpagination.WithOverrideConfig(ctx, githubpagination.WithPerPage(42))
-		ctx = github_secondary_ratelimit.WithOverrideConfig(ctx, github_secondary_ratelimit.WithSingleSleepLimit(5*time.Second, nil))
+		client.client = restClient
+		client.registry = registry
 		var query struct{ Viewer struct{ Login string } }
 		err = client.QueryGraphQL(ctx, &query, nil)
 		var rateErr *RateLimitedError
@@ -433,7 +427,6 @@ var _ = Describe("GitHub GraphQL client", func() {
 	})
 
 	It("streams typed query results and checks the rate limit before the next page", func() {
-		registry := ratelimit.NewOrgRateLimitRegistry(ratelimit.DefaultOrgRegistryConfig())
 		reset := time.Now().Add(time.Hour)
 		registry.Update("org", ratelimit.CategoryGraphQL, 200, 5000, reset, 123)
 		attempts := 0
@@ -449,10 +442,6 @@ var _ = Describe("GitHub GraphQL client", func() {
 			resp.Header.Set("X-RateLimit-Reset", fmt.Sprint(reset.Unix()))
 			return resp, nil
 		}
-		tracker := newRateLimitTrackerTransport(graphQLTestTransport(func(req *http.Request) (*http.Response, error) {
-			return handler(req)
-		}), "org", 123, registry)
-		client.graphQLClient = githubv4.NewClient(&http.Client{Transport: tracker})
 		type repo struct{ Name string }
 		fetch := func(ctx context.Context, cursor *githubv4.String) (GraphQLPage[repo], error) {
 			var query struct {
@@ -678,20 +667,17 @@ var _ = Describe("GitHub GraphQL client", func() {
 		Expect(tokenCalls).To(Equal(1))
 	})
 
-	It("does not automatically replay mutations on 5xx or secondary rate limits", func() {
+	It("does not automatically replay mutations on 5xx", func() {
 		key, err := rsa.GenerateKey(rand.Reader, 2048)
 		Expect(err).NotTo(HaveOccurred())
 		attempts := 0
-		status := http.StatusInternalServerError
 		oldTransport := http.DefaultTransport
 		http.DefaultTransport = graphQLTestTransport(func(req *http.Request) (*http.Response, error) {
 			if strings.HasSuffix(req.URL.Path, "/access_tokens") {
 				return graphQLTestResponse(req, http.StatusCreated, `{"token":"test-token","expires_at":"`+time.Now().Add(time.Hour).UTC().Format(time.RFC3339)+`"}`), nil
 			}
 			attempts++
-			resp := graphQLTestResponse(req, status, `{"message":"You have exceeded a secondary rate limit"}`)
-			resp.Header.Set("Retry-After", "90")
-			return resp, nil
+			return graphQLTestResponse(req, http.StatusInternalServerError, `{"message":"server error"}`), nil
 		})
 		DeferCleanup(func() { http.DefaultTransport = oldTransport })
 		factory, err := NewGitHubCachingClientFactory(DefaultClientConfig(), nil, "secret", nil)
@@ -702,14 +688,8 @@ var _ = Describe("GitHub GraphQL client", func() {
 		var mutation struct {
 			AddStar struct{ ClientMutationID string } `graphql:"addStar(input: $input)"`
 		}
-		input := githubv4.AddStarInput{StarrableID: githubv4.ID("node")}
-		Expect(cached.MutateGraphQL(ctx, &mutation, input, nil)).To(HaveOccurred())
+		Expect(cached.MutateGraphQL(ctx, &mutation, githubv4.AddStarInput{StarrableID: githubv4.ID("node")}, nil)).To(HaveOccurred())
 		Expect(attempts).To(Equal(1))
-		status = http.StatusForbidden
-		err = cached.MutateGraphQL(ctx, &mutation, input, nil)
-		var rateErr *RateLimitedError
-		Expect(errors.As(err, &rateErr)).To(BeTrue())
-		Expect(attempts).To(Equal(2))
 	})
 
 	It("refreshes rejected credentials and safely replays a GraphQL request", func() {

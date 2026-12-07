@@ -11,11 +11,11 @@ import (
 	"maps"
 	"net/http"
 	"reflect"
+	"strconv"
 	"strings"
 	"time"
 
-	"github.com/gofri/go-github-pagination/githubpagination"
-	"github.com/gofri/go-github-ratelimit/v2/github_ratelimit/github_secondary_ratelimit"
+	"github.com/Interhyp/git-hubby/internal/ratelimit"
 	"github.com/google/go-github/v93/github"
 	"github.com/shurcooL/githubv4"
 )
@@ -50,21 +50,42 @@ func (e GraphQLErrors) Error() string {
 	return "GitHub GraphQL: " + strings.Join(messages, "; ")
 }
 
-// graphQLRequestKey marks GraphQL requests so the retry middleware does not replay them on 5xx.
-type graphQLRequestKey struct{}
-
 // graphQLCaptureKey associates response capture state with one request context.
 type graphQLCaptureKey struct{}
 
 // graphQLResponseCapture retains response metadata and the body consumed by githubv4.
 // Each request gets its own capture so concurrent calls cannot mix their results.
 type graphQLResponseCapture struct {
-	// ctx preserves the caller's context before GraphQL-specific transport overrides.
-	ctx                context.Context
-	response           *http.Response
-	body               bytes.Buffer
-	rateLimitErr       error
-	secondaryResetTime *time.Time
+	response *http.Response
+	body     bytes.Buffer
+}
+
+// graphQLCaptureTransport retains each GraphQL response in the request's capture so
+// executeGraphQL can classify it after githubv4 has consumed the body.
+type graphQLCaptureTransport struct {
+	inner http.RoundTripper
+}
+
+// RoundTrip records the response and tees its body into the capture attached to the request.
+func (t graphQLCaptureTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	resp, err := t.inner.RoundTrip(req)
+	if err != nil || resp == nil {
+		return resp, err
+	}
+	capture, _ := req.Context().Value(graphQLCaptureKey{}).(*graphQLResponseCapture)
+	if capture == nil {
+		return resp, nil
+	}
+	capture.response = resp
+	// A redirect can reuse the request context; keep only the latest response body.
+	capture.body.Reset()
+	if resp.Body != nil {
+		resp.Body = struct {
+			io.Reader
+			io.Closer
+		}{io.TeeReader(resp.Body, &capture.body), resp.Body}
+	}
+	return resp, nil
 }
 
 // QueryGraphQL executes one githubv4 query into a pointer to a query struct.
@@ -106,28 +127,25 @@ func (g *GitHubClientWrapper) executeGraphQL(ctx context.Context, target any, va
 	if g.graphQLClient == nil {
 		return errors.New("GitHub GraphQL client is not configured")
 	}
-	// REST pagination and automatic retries must not replay arbitrary GraphQL mutations.
-	// Configure the secondary limiter not to wait and retry this request.
-	capture := &graphQLResponseCapture{ctx: ctx}
-	ctx = context.WithValue(ctx, githubpagination.ConfigOverridesKey{}, []githubpagination.Option{githubpagination.WithPaginationDisabled()})
-	ctx = context.WithValue(ctx, graphQLRequestKey{}, true)
-	ctx = github_secondary_ratelimit.WithOverrideConfig(ctx, github_secondary_ratelimit.WithSingleSleepLimit(0,
-		func(limited *github_secondary_ratelimit.CallbackContext) {
-			if limited.ResetTime != nil {
-				resetTime := *limited.ResetTime
-				capture.secondaryResetTime = &resetTime
-			}
-		},
-	))
+	if err := g.checkGraphQLRateLimit(ctx); err != nil {
+		return err
+	}
+	capture := &graphQLResponseCapture{}
 	// Attach a request-local capture before githubv4 consumes and closes the response.
 	ctx = context.WithValue(ctx, graphQLCaptureKey{}, capture)
 	err := execute(ctx)
-	return graphQLResponseError(capture, err)
+	return g.graphQLResponseError(capture, err)
+}
+
+// graphQLEnvelope is the response document shared by error handling and rate-limit detection.
+type graphQLEnvelope struct {
+	Data   json.RawMessage `json:"data"`
+	Errors GraphQLErrors   `json:"errors"`
 }
 
 // graphQLResponseError combines githubv4 errors with captured GraphQL and rate-limit
 // details, and rejects successful responses that contain neither data nor errors.
-func graphQLResponseError(capture *graphQLResponseCapture, clientErr error) error {
+func (g *GitHubClientWrapper) graphQLResponseError(capture *graphQLResponseCapture, clientErr error) error {
 	// A transport or authentication failure can occur before any response is captured.
 	resp := capture.response
 	if resp == nil {
@@ -139,19 +157,17 @@ func graphQLResponseError(capture *graphQLResponseCapture, clientErr error) erro
 
 	// GitHub can return errors and partial data with HTTP 200, so inspect the envelope
 	// independently of githubv4's error and retain all structured errors.
-	var envelope struct {
-		Data   json.RawMessage `json:"data"`
-		Errors GraphQLErrors   `json:"errors"`
-	}
+	var envelope graphQLEnvelope
 	decodeErr := json.Unmarshal(capture.body.Bytes(), &envelope)
+	rateLimitErr := g.graphQLRateLimitError(resp, envelope.Errors)
 	if resp.StatusCode != http.StatusOK {
-		return graphQLHTTPError(resp, capture.body.Bytes(), envelope.Errors, capture.rateLimitErr, clientErr)
+		return graphQLHTTPError(resp, capture.body.Bytes(), envelope.Errors, rateLimitErr, clientErr)
 	}
 	if decodeErr != nil {
 		return errors.Join(fmt.Errorf("decode GitHub GraphQL response: %w", decodeErr), clientErr)
 	}
 	if len(envelope.Errors) > 0 {
-		return errors.Join(envelope.Errors, clientErr, capture.rateLimitErr)
+		return errors.Join(envelope.Errors, clientErr, rateLimitErr)
 	}
 	// A successful GraphQL response must contain an object in its data field.
 	data := bytes.TrimSpace(envelope.Data)
@@ -162,6 +178,57 @@ func graphQLResponseError(capture *graphQLResponseCapture, clientErr error) erro
 		return errors.Join(errors.New("GitHub GraphQL data must be an object"), clientErr)
 	}
 	return clientErr
+}
+
+// graphQLRateLimited reports whether a response signals a rate limit. It relies only on
+// structured signals: the RATE_LIMITED error type, the HTTP status and rate-limit headers.
+func graphQLRateLimited(resp *http.Response, graphQLErrors GraphQLErrors) bool {
+	if resp.StatusCode == http.StatusTooManyRequests {
+		return true
+	}
+	for _, entry := range graphQLErrors {
+		if entry.Type == "RATE_LIMITED" {
+			return true
+		}
+	}
+	exhausted := resp.Header.Get("X-RateLimit-Remaining") == "0"
+	switch resp.StatusCode {
+	case http.StatusForbidden:
+		return exhausted || resp.Header.Get("Retry-After") != ""
+	case http.StatusOK:
+		return exhausted && len(graphQLErrors) > 0
+	}
+	return false
+}
+
+// graphQLRateLimitError returns a RateLimitedError for a rate-limited response and
+// records the resulting cooldown in the registry.
+func (g *GitHubClientWrapper) graphQLRateLimitError(resp *http.Response, graphQLErrors GraphQLErrors) error {
+	if !graphQLRateLimited(resp, graphQLErrors) {
+		return nil
+	}
+
+	// Match the REST limiter: prefer Retry-After, then the reset header, with one minute as fallback.
+	headers := resp.Header
+	now := time.Now()
+	reset := now.Add(time.Minute)
+	if retryAfterSeconds, err := strconv.ParseInt(headers.Get("Retry-After"), 10, 64); err == nil && retryAfterSeconds > 0 {
+		reset = now.Add(time.Duration(retryAfterSeconds) * time.Second)
+	} else if epoch, err := strconv.ParseInt(headers.Get("X-RateLimit-Reset"), 10, 64); err == nil {
+		if resetAt := time.Unix(epoch, 0); resetAt.After(now) {
+			reset = resetAt
+			// The registry has already recorded the exhausted quota, so prefer its reset with grace period.
+			if headers.Get("X-RateLimit-Remaining") == "0" && g.registry != nil {
+				if stalled, delay := g.registry.ShouldStall(g.orgLogin, ratelimit.CategoryGraphQL); stalled {
+					reset = now.Add(delay)
+				}
+			}
+		}
+	}
+	if g.registry != nil {
+		reset = g.registry.SetCooldown(g.orgLogin, ratelimit.CategoryGraphQL, reset, g.installationID)
+	}
+	return &RateLimitedError{ResetTime: reset}
 }
 
 // graphQLHTTPError reconstructs GitHub HTTP errors and includes any GraphQL or

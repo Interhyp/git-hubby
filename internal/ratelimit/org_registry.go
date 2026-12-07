@@ -35,6 +35,9 @@ type OrgState struct {
 	OrgLogin   string
 	AppID      int64
 	Categories map[Category]*CategoryState
+	// Cooldowns holds request-level blocks, such as secondary rate limits, that are not
+	// derived from remaining quota. They survive quota updates for the same category.
+	Cooldowns map[Category]time.Time
 }
 
 // OrgRegistryConfig configures the OrgRateLimitRegistry.
@@ -94,7 +97,10 @@ func ConfiguredThresholds(cfg config.Config) map[Category]int {
 	return map[Category]int{
 		CategoryCore:    cfg.RateLimitConfig.StallThresholdCore,
 		CategoryGraphQL: cfg.RateLimitConfig.StallThresholdGraphQL,
-		// Search categories are tracked but do not yet have configurable thresholds.
+		// Search categories are monitored (tracked in the registry and warned about at
+		// runtime) but have no env-configurable threshold yet. When the operator starts
+		// using search endpoints, add their threshold fields to config.RateLimitConfig
+		// and wire them here.
 		CategorySearch:     0,
 		CategoryCodeSearch: 0,
 	}
@@ -188,6 +194,21 @@ func (r *OrgRateLimitRegistry) UpdateFromRateLimitResponse(orgLogin string, rate
 	}
 }
 
+// SetCooldown blocks the given category for an org until the specified time, so that
+// ShouldStall reports it regardless of the remaining quota. A cooldown never shortens
+// an existing one. It returns the effective cooldown deadline.
+func (r *OrgRateLimitRegistry) SetCooldown(orgLogin string, category Category, until time.Time, appID int64) time.Time {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	state := r.getOrCreateOrgState(orgLogin, appID)
+	if current, ok := state.Cooldowns[category]; ok && current.After(until) {
+		return current
+	}
+	state.Cooldowns[category] = until
+	return until
+}
+
 // setCategoryState records an organization's category state and updates its metrics.
 func (r *OrgRateLimitRegistry) setCategoryState(org *OrgState, category Category, state *CategoryState) {
 	org.Categories[category] = state
@@ -216,17 +237,17 @@ func (r *OrgRateLimitRegistry) ShouldStall(orgLogin string, categories ...Catego
 
 	var maxDelay time.Duration
 	stalled := false
+	now := time.Now()
 
 	for _, cat := range categories {
-		threshold, hasThreshold := r.config.CategoryThresholds[cat]
-		if !hasThreshold {
-			continue
+		// Cooldowns apply even to categories without a configured threshold.
+		delay := state.Cooldowns[cat].Sub(now)
+		if threshold, hasThreshold := r.config.CategoryThresholds[cat]; hasThreshold {
+			if catState, ok := state.Categories[cat]; ok {
+				delay = max(delay, r.stallDelay(catState, threshold, now))
+			}
 		}
-		catState, ok := state.Categories[cat]
-		if !ok {
-			continue
-		}
-		if delay := r.stallDelay(catState, threshold, time.Now()); delay > 0 {
+		if delay > 0 {
 			stalled = true
 			if delay > maxDelay {
 				maxDelay = delay
@@ -317,6 +338,7 @@ func (r *OrgRateLimitRegistry) getOrCreateOrgState(orgLogin string, appID int64)
 		OrgLogin:   orgLogin,
 		AppID:      appID,
 		Categories: make(map[Category]*CategoryState),
+		Cooldowns:  make(map[Category]time.Time),
 	}
 	r.states[orgLogin] = state
 	return state

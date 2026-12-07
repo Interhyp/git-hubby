@@ -197,6 +197,49 @@ var _ = Describe("OrgRateLimitRegistry", func() {
 				Expect(stalled).To(BeFalse())
 			})
 		})
+
+		Context("when a cooldown is set", func() {
+			It("stalls the cooled-down category even with plenty of quota", func() {
+				registry.Update("my-org", ratelimit.CategoryGraphQL, 5000, 5000, time.Now().Add(time.Hour), 1)
+				registry.SetCooldown("my-org", ratelimit.CategoryGraphQL, time.Now().Add(time.Minute), 1)
+
+				stalled, delay := registry.ShouldStall("my-org", ratelimit.CategoryGraphQL)
+				Expect(stalled).To(BeTrue())
+				Expect(delay).To(BeNumerically("~", time.Minute, time.Second))
+			})
+
+			It("stalls categories without a configured threshold", func() {
+				registry.SetCooldown("my-org", ratelimit.CategorySearch, time.Now().Add(time.Minute), 1)
+
+				stalled, _ := registry.ShouldStall("my-org", ratelimit.CategorySearch)
+				Expect(stalled).To(BeTrue())
+			})
+
+			It("does not affect other categories", func() {
+				registry.SetCooldown("my-org", ratelimit.CategoryGraphQL, time.Now().Add(time.Minute), 1)
+
+				stalled, _ := registry.ShouldStall("my-org", ratelimit.CategoryCore)
+				Expect(stalled).To(BeFalse())
+			})
+
+			It("survives quota updates and never shortens an existing cooldown", func() {
+				longer := registry.SetCooldown("my-org", ratelimit.CategoryGraphQL, time.Now().Add(2*time.Minute), 1)
+				shorter := registry.SetCooldown("my-org", ratelimit.CategoryGraphQL, time.Now().Add(time.Minute), 1)
+				Expect(shorter).To(Equal(longer))
+
+				registry.Update("my-org", ratelimit.CategoryGraphQL, 5000, 5000, time.Now().Add(time.Hour), 1)
+				stalled, delay := registry.ShouldStall("my-org", ratelimit.CategoryGraphQL)
+				Expect(stalled).To(BeTrue())
+				Expect(delay).To(BeNumerically("~", 2*time.Minute, time.Second))
+			})
+
+			It("stops stalling once the cooldown has passed", func() {
+				registry.SetCooldown("my-org", ratelimit.CategoryGraphQL, time.Now().Add(-time.Second), 1)
+
+				stalled, _ := registry.ShouldStall("my-org", ratelimit.CategoryGraphQL)
+				Expect(stalled).To(BeFalse())
+			})
+		})
 	})
 
 	Describe("IsStale", func() {
