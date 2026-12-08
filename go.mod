@@ -1,6 +1,6 @@
 module github.com/Interhyp/git-hubby
 
-go 1.27.4
+go 1.27.5
 
 // dependencies managed by kubebuilder
 require (
