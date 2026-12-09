@@ -57,6 +57,12 @@
       "matchPackageNames": ["github.com/golangci/golangci-lint/v2"],
       "groupName": "golangci-lint",
       "semanticCommitType": "build"
+    },
+    {
+      "description": "Bundle all OpenTelemetry module updates into a single PR, as they bump each other transitively",
+      "matchManagers": ["gomod"],
+      "matchPackageNames": ["go.opentelemetry.io/**"],
+      "groupName": "opentelemetry"
     }
   ],
   "postUpdateOptions": [
