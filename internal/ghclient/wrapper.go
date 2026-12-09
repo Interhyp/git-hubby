@@ -6,15 +6,21 @@ import (
 	"fmt"
 	"net/http"
 
+	"github.com/Interhyp/git-hubby/internal/ratelimit"
 	"github.com/bradleyfalzon/ghinstallation/v2"
 	"github.com/gofri/go-github-pagination/githubpagination"
 	"github.com/google/go-github/v93/github"
+	"github.com/shurcooL/githubv4"
 )
 
 // GitHubClientWrapper is the production implementation of GitHubClient using the real GitHub API.
 // It handles closing of the response body and supplying http error codes in the case of http errors.
 type GitHubClientWrapper struct {
-	client *github.Client
+	client         *github.Client
+	graphQLClient  *githubv4.Client
+	registry       *ratelimit.OrgRateLimitRegistry
+	orgLogin       string
+	installationID int64
 }
 
 // Organization operations

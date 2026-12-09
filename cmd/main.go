@@ -348,6 +348,7 @@ func main() {
 	orgRegistry := ratelimit.NewOrgRateLimitRegistryFromConfig(cfg)
 	setupLog.Info("Per-org rate limit tracking initialized",
 		"coreThreshold", cfg.RateLimitConfig.StallThresholdCore,
+		"graphqlThreshold", cfg.RateLimitConfig.StallThresholdGraphQL,
 	)
 	clientConfig := ghclient.DefaultClientConfig()
 	clientConfig.ResilientAuth = cfg.Features.EnableResilientGitHubAuth

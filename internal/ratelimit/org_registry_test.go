@@ -64,7 +64,7 @@ var _ = Describe("OrgRateLimitRegistry", func() {
 		})
 
 		It("still stores state for monitored categories without a threshold", func() {
-			// Categories like search/graphql are monitored (tracked) but may not have
+			// Categories like search are monitored (tracked) but may not have
 			// a stall threshold configured. Update should still record their state.
 			reset := time.Now().Add(time.Hour)
 			registry.Update("my-org", ratelimit.CategorySearch, 20, 30, reset, 1)
@@ -190,8 +190,51 @@ var _ = Describe("OrgRateLimitRegistry", func() {
 
 		Context("when a category has no threshold configured", func() {
 			It("never stalls for that category", func() {
-				// graphql has no threshold in DefaultOrgRegistryConfig
-				registry.Update("my-org", ratelimit.CategoryGraphQL, 0, 5000, time.Now().Add(time.Hour), 1)
+				// Search has no threshold in DefaultOrgRegistryConfig.
+				registry.Update("my-org", ratelimit.CategorySearch, 0, 30, time.Now().Add(time.Hour), 1)
+
+				stalled, _ := registry.ShouldStall("my-org", ratelimit.CategorySearch)
+				Expect(stalled).To(BeFalse())
+			})
+		})
+
+		Context("when a cooldown is set", func() {
+			It("stalls the cooled-down category even with plenty of quota", func() {
+				registry.Update("my-org", ratelimit.CategoryGraphQL, 5000, 5000, time.Now().Add(time.Hour), 1)
+				registry.SetCooldown("my-org", ratelimit.CategoryGraphQL, time.Now().Add(time.Minute), 1)
+
+				stalled, delay := registry.ShouldStall("my-org", ratelimit.CategoryGraphQL)
+				Expect(stalled).To(BeTrue())
+				Expect(delay).To(BeNumerically("~", time.Minute, time.Second))
+			})
+
+			It("stalls categories without a configured threshold", func() {
+				registry.SetCooldown("my-org", ratelimit.CategorySearch, time.Now().Add(time.Minute), 1)
+
+				stalled, _ := registry.ShouldStall("my-org", ratelimit.CategorySearch)
+				Expect(stalled).To(BeTrue())
+			})
+
+			It("does not affect other categories", func() {
+				registry.SetCooldown("my-org", ratelimit.CategoryGraphQL, time.Now().Add(time.Minute), 1)
+
+				stalled, _ := registry.ShouldStall("my-org", ratelimit.CategoryCore)
+				Expect(stalled).To(BeFalse())
+			})
+
+			It("survives quota updates and never shortens an existing cooldown", func() {
+				longer := registry.SetCooldown("my-org", ratelimit.CategoryGraphQL, time.Now().Add(2*time.Minute), 1)
+				shorter := registry.SetCooldown("my-org", ratelimit.CategoryGraphQL, time.Now().Add(time.Minute), 1)
+				Expect(shorter).To(Equal(longer))
+
+				registry.Update("my-org", ratelimit.CategoryGraphQL, 5000, 5000, time.Now().Add(time.Hour), 1)
+				stalled, delay := registry.ShouldStall("my-org", ratelimit.CategoryGraphQL)
+				Expect(stalled).To(BeTrue())
+				Expect(delay).To(BeNumerically("~", 2*time.Minute, time.Second))
+			})
+
+			It("stops stalling once the cooldown has passed", func() {
+				registry.SetCooldown("my-org", ratelimit.CategoryGraphQL, time.Now().Add(-time.Second), 1)
 
 				stalled, _ := registry.ShouldStall("my-org", ratelimit.CategoryGraphQL)
 				Expect(stalled).To(BeFalse())
@@ -202,6 +245,19 @@ var _ = Describe("OrgRateLimitRegistry", func() {
 	Describe("IsStale", func() {
 		It("returns true for unknown orgs", func() {
 			Expect(registry.IsStale("unknown")).To(BeTrue())
+		})
+
+		Describe("IsCategoryStale", func() {
+			It("checks the requested category independently of recent REST traffic", func() {
+				cfg := ratelimit.DefaultOrgRegistryConfig()
+				cfg.StalenessThreshold = 10 * time.Millisecond
+				r := ratelimit.NewOrgRateLimitRegistry(cfg)
+				r.Update("my-org", ratelimit.CategoryGraphQL, 500, 5000, time.Now().Add(time.Hour), 1)
+				Eventually(func() bool { return r.IsCategoryStale("my-org", ratelimit.CategoryGraphQL) }).Should(BeTrue())
+				r.Update("my-org", ratelimit.CategoryCore, 500, 5000, time.Now().Add(time.Hour), 1)
+				Expect(r.IsCategoryStale("my-org", ratelimit.CategoryGraphQL)).To(BeTrue())
+				Expect(r.IsCategoryStale("my-org", ratelimit.CategorySearch)).To(BeTrue())
+			})
 		})
 
 		It("returns false for recently updated orgs", func() {
@@ -296,5 +352,25 @@ var _ = Describe("ConfiguredThresholds coverage", func() {
 					"add a StallThreshold* field to config.RateLimitConfig and wire it in "+
 					"ratelimit.ConfiguredThresholds()", cat)
 		}
+	})
+
+	It("applies the configured GraphQL threshold and permits disabling it", func() {
+		cfg := config.Config{RateLimitConfig: config.RateLimitConfig{StallThresholdGraphQL: 25}}
+		registry := ratelimit.NewOrgRateLimitRegistryFromConfig(cfg)
+		reset := time.Now().Add(time.Hour)
+		registry.Update("org", ratelimit.CategoryGraphQL, 25, 5000, reset, 1)
+		stalled, _ := registry.ShouldStall("org", ratelimit.CategoryGraphQL)
+		Expect(stalled).To(BeFalse())
+		registry.Update("org", ratelimit.CategoryGraphQL, 24, 5000, reset, 1)
+		stalled, _ = registry.ShouldStall("org", ratelimit.CategoryGraphQL)
+		Expect(stalled).To(BeTrue())
+		stalled, _ = registry.ShouldStall("other-org", ratelimit.CategoryGraphQL)
+		Expect(stalled).To(BeFalse())
+
+		cfg.RateLimitConfig.StallThresholdGraphQL = 0
+		registry = ratelimit.NewOrgRateLimitRegistryFromConfig(cfg)
+		registry.Update("org", ratelimit.CategoryGraphQL, 0, 5000, reset, 1)
+		stalled, _ = registry.ShouldStall("org", ratelimit.CategoryGraphQL)
+		Expect(stalled).To(BeFalse())
 	})
 })

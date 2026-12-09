@@ -88,9 +88,9 @@ Errors raised before the reconciliation tasks run (rate limits, startup spreadin
 The operator uses a **per-organization, per-category** rate limit registry (`OrgRateLimitRegistry`) to protect against GitHub API quota exhaustion:
 
 - **Passive tracking**: A `rateLimitTrackerTransport` HTTP middleware reads the `X-RateLimit-Remaining`, `X-RateLimit-Limit`, and `X-RateLimit-Reset` response headers from every GitHub API call and updates the registry — no extra API requests needed.
-- **Stall check on `GetClient`**: Before returning a client to a reconciler, the factory checks the registry. If the remaining quota for any monitored category is below its configured threshold, a `RateLimitedError` is returned and the reconciliation is requeued until after the reset time (plus a configurable grace period).
-- **Staleness recovery**: If registry data for an org is older than the configured staleness threshold, the factory refreshes it via a single `GET /rate_limit` call (which is free and not counted against quota).
-- **Per-category monitoring**: Four categories are tracked — `core` (all general REST calls), `graphql`, `search`, and `code_search`. Only `core` has a non-zero stall threshold by default; the others are tracked and will emit a runtime warning if traffic is observed without a configured threshold.
+- **Stall check on `GetClient`**: Before returning a client to a reconciler, the factory checks the registry. If the remaining quota for any monitored REST category is below its configured threshold, a `RateLimitedError` is returned and the reconciliation is requeued until after the reset time (plus a configurable grace period). GraphQL quota is checked separately before GraphQL requests and does not block REST-only reconciliations.
+- **Staleness recovery**: If registry data for an org is older than the configured staleness threshold, the factory refreshes it via a single `GET /rate_limit` call (which is free and not counted against quota). The GraphQL category is checked independently for staleness and uses the same refresh.
+- **Per-category monitoring**: Four categories are tracked — `core` (all general REST calls), `graphql`, `search`, and `code_search`. `core` and `graphql` have non-zero stall thresholds by default; `search` and `code_search` are tracked and will emit a runtime warning if traffic is observed without a configured threshold.
 - **Priority queue**: Ensures new resources reconcile first when quota is available.
 
 ### Configuration
@@ -98,10 +98,55 @@ The operator uses a **per-organization, per-category** rate limit registry (`Org
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `RATE_LIMIT_STALL_THRESHOLD_CORE` | `100` | Minimum remaining core API calls before stalling reconciliation for an org |
+| `RATE_LIMIT_STALL_THRESHOLD_GRAPHQL` | `100` | Minimum remaining GraphQL points before stalling GraphQL requests for an org; `0` disables this threshold |
 | `RATE_LIMIT_RESET_GRACE_PERIOD_SECONDS` | `10` | Seconds added to the GitHub-reported reset time before allowing reconciliation to resume |
 | `RATE_LIMIT_STALENESS_THRESHOLD_MINUTES` | `5` | Minutes after which registry data is considered stale and refreshed via `GET /rate_limit` |
 
 Each organization is tracked independently, so a heavily used org does not delay reconciliation of others.
+
+### GraphQL requests
+
+`GitHubClient.QueryGraphQL` and `GitHubClient.MutateGraphQL` execute a single query or mutation using [githubv4](https://github.com/shurcooL/githubv4)'s typed Go structs and variables. Queries select only the fields declared by the caller; quota tracking uses response headers. Partial data can be populated alongside `GraphQLErrors`. Before each request, GraphQL quota is checked against the registry and refreshed via `GET /rate_limit` when stale. Rate-limit errors, including those returned with HTTP 200, return a `RateLimitedError` and set a cooldown (one minute if GitHub gives no retry deadline) in the registry. The cooldown only stalls GraphQL, not REST-only reconciliations. GraphQL responses are not cached. GraphQL shares the REST client's authentication, rate limiters (including waiting on secondary limits), timeout, HTTP metrics, and rate-limit tracking, but not its pagination and 5xx retry layers, so GraphQL mutations are never replayed on server errors.
+
+For paginated queries, `ghclient.IterateGraphQL` takes a page-fetching function and yields typed items as an `iter.Seq2[T, error]`. The function calls `QueryGraphQL` and extracts the items, continuation flag, and cursor. Breaking out of the loop stops further page requests. The iterator checks cancellation, rejects missing or repeated cursors, and yields a fetch error once. It yields items in page traversal order; callers can use either `after`/`endCursor` or `before`/`startCursor`. Pass an initial cursor to resume, or `nil` to start at the beginning.
+
+```go
+type repository struct{ Name string }
+
+repos := ghclient.IterateGraphQL(ctx, nil, func(ctx context.Context, cursor *githubv4.String) (ghclient.GraphQLPage[repository], error) {
+    var q struct {
+        Organization struct {
+            Repositories struct {
+                Nodes    []repository
+                PageInfo struct {
+                    HasNextPage bool
+                    EndCursor   githubv4.String
+                }
+            } `graphql:"repositories(first: 100, after: $cursor)"`
+        } `graphql:"organization(login: $login)"`
+    }
+    err := client.QueryGraphQL(ctx, &q, map[string]any{
+        "login":  githubv4.String("example"),
+        "cursor": cursor,
+    })
+    if err != nil {
+        return ghclient.GraphQLPage[repository]{}, err
+    }
+    page := q.Organization.Repositories
+    return ghclient.GraphQLPage[repository]{
+        Items: page.Nodes, HasMore: page.PageInfo.HasNextPage, Cursor: page.PageInfo.EndCursor,
+    }, nil
+})
+
+for repo, err := range repos {
+    if err != nil {
+        return err
+    }
+    if repo.Name == "wanted" {
+        break
+    }
+}
+```
 
 ## Deletion Semantics
 

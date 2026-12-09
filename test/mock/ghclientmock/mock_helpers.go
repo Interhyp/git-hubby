@@ -6,6 +6,7 @@ import (
 	"net/http"
 
 	"github.com/google/go-github/v93/github"
+	"github.com/shurcooL/githubv4"
 )
 
 // Helper methods for testing
@@ -81,6 +82,12 @@ func (m *MockGitHubClientWrapper) SetTeamNotFound(owners []string, team string) 
 
 // SetError configures the mock to return an error for all operations
 func (m *MockGitHubClientWrapper) SetError(err error) {
+	m.QueryGraphQLFunc = func(ctx context.Context, query any, variables map[string]any) error {
+		return err
+	}
+	m.MutateGraphQLFunc = func(ctx context.Context, mutation any, input githubv4.Input, variables map[string]any) error {
+		return err
+	}
 	m.GetOrganizationFunc = func(ctx context.Context, org string) (*github.Organization, error) {
 		return nil, err
 	}
