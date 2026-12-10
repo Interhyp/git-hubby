@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"math/rand/v2"
+	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/Interhyp/git-hubby/internal/config"
@@ -11,6 +13,8 @@ import (
 	"github.com/Interhyp/git-hubby/internal/reconciler"
 	"github.com/Interhyp/git-hubby/internal/reconciler/spreading"
 	"github.com/gofri/go-github-ratelimit/v2/github_ratelimit/github_primary_ratelimit"
+	"github.com/gofri/go-github-ratelimit/v2/github_ratelimit/github_secondary_ratelimit"
+	"github.com/google/go-github/v93/github"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	ctrl "sigs.k8s.io/controller-runtime"
 	logPkg "sigs.k8s.io/controller-runtime/pkg/log"
@@ -33,6 +37,8 @@ type RequeuePolicy struct {
 	// successInterval stays a lower bound (required by startup spreading, see spreading.Config.SpreadInterval).
 	// Without it, resources reconciled at the same time are requeued together forever.
 	successJitter time.Duration
+	// rateLimitGracePeriod is added to secondary rate limit waits, matching the grace period of registry cooldowns.
+	rateLimitGracePeriod time.Duration
 	// randN returns a random duration in [0, n); replaceable in tests. Defaults to rand.N.
 	randN func(n time.Duration) time.Duration
 	// controllerName labels the requeue metrics, see ForController.
@@ -42,9 +48,10 @@ type RequeuePolicy struct {
 // NewRequeuePolicy creates the requeue policy from the operator configuration.
 func NewRequeuePolicy(cfg config.Config) *RequeuePolicy {
 	return &RequeuePolicy{
-		successInterval:     cfg.SuccessRequeueInterval(),
-		gitHubStateInterval: cfg.GitHubStateRequeueInterval(),
-		successJitter:       cfg.SuccessRequeueJitter(),
+		successInterval:      cfg.SuccessRequeueInterval(),
+		gitHubStateInterval:  cfg.GitHubStateRequeueInterval(),
+		successJitter:        cfg.SuccessRequeueJitter(),
+		rateLimitGracePeriod: cfg.RateLimitConfig.ResetGracePeriod(),
 	}
 }
 
@@ -102,6 +109,11 @@ func (p *RequeuePolicy) OnFactoryError(ctx context.Context, err error) (ctrl.Res
 	if ownRateLimitErr, ok := errors.AsType[*ghclient.RateLimitedError](err); resetTime == nil && ok {
 		resetTime = &ownRateLimitErr.ResetTime
 	}
+	if wait, ok := secondaryRateLimitWait(err); resetTime == nil && ok {
+		// The grace period matches the registry cooldown, so the requeue does not land before the cooldown ends.
+		t := time.Now().Add(wait + p.rateLimitGracePeriod)
+		resetTime = &t
+	}
 	if resetTime != nil {
 		delay := max(time.Until(*resetTime), minRateLimitRequeueDelay)
 		logPkg.FromContext(ctx).Info("GitHub API rate limit reached, requeuing after reset time", "resetTime", *resetTime, "requeueAfter", delay)
@@ -147,10 +159,38 @@ func (p *RequeuePolicy) OnReconcileError(ctx context.Context, err error) (ctrl.R
 		log.Info("Reconciliation requires user action, waiting for a change", "reason", err.Error(), "requeueAfter", requeueAfter)
 		return p.RequeueAfter(reason, requeueAfter), nil
 	}
-	if !errors.Is(ctx.Err(), context.Canceled) { // only log if not a shutdown cancellation
-		log.Error(err, "Reconciliation failed")
+	result, returnErr := p.OnFactoryError(ctx, err)
+	if returnErr != nil {
+		log.Error(returnErr, "Reconciliation failed")
 	}
-	return p.OnFactoryError(ctx, err)
+	return result, returnErr
+}
+
+// secondaryRateLimitWait returns how long to wait after a GitHub secondary rate limit error, and false for other errors.
+// go-github returns *github.AbuseRateLimitError only for some documentation URLs, so a message-only secondary limit
+// arrives as *github.ErrorResponse. It is matched like the ghclient guard does, and waits as the guard's cooldown does.
+func secondaryRateLimitWait(err error) (time.Duration, bool) {
+	if abuseErr, ok := errors.AsType[*github.AbuseRateLimitError](err); ok {
+		if abuseErr.RetryAfter != nil && *abuseErr.RetryAfter > 0 {
+			return *abuseErr.RetryAfter, true
+		}
+		return time.Minute, true
+	}
+	response, ok := errors.AsType[*github.ErrorResponse](err)
+	if !ok || response.Response == nil ||
+		(response.Response.StatusCode != http.StatusForbidden && response.Response.StatusCode != http.StatusTooManyRequests) ||
+		response.Response.Header.Get("X-RateLimit-Remaining") == "0" ||
+		!(github_secondary_ratelimit.SecondaryRateLimitBody{Message: response.Message, DocumentURL: response.DocumentationURL}).IsSecondaryRateLimit() {
+		return 0, false
+	}
+	headers := response.Response.Header
+	if seconds, err := strconv.ParseInt(headers.Get("Retry-After"), 10, 64); err == nil && seconds > 0 {
+		return time.Duration(seconds) * time.Second, true
+	}
+	if epoch, err := strconv.ParseInt(headers.Get("X-RateLimit-Reset"), 10, 64); err == nil && time.Unix(epoch, 0).After(time.Now()) {
+		return time.Until(time.Unix(epoch, 0)), true
+	}
+	return time.Minute, true
 }
 
 // userActionRequeue returns the requeue reason and interval for errors requiring user action, see OnReconcileError.
