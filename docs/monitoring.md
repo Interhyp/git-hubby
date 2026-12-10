@@ -12,7 +12,7 @@ work queues, process), git-hubby exposes:
 
 | Metric | Labels | Description |
 |---|---|---|
-| `http_client_request_duration_seconds` | `http_request_method`, `http_response_status_code`, `error_type`, `server_address`, ... | Histogram of the GitHub API request attempts. Retries and pages are measured individually; the duration includes waiting for the secondary rate limit. Requests for installation tokens are not measured. |
+| `http_client_request_duration_seconds` | `http_request_method`, `http_response_status_code`, `error_type`, `server_address`, ... | Histogram of the GitHub API request attempts. Retries and pages are measured individually; a secondary-rate-limited response is measured like any other, since it is never retried with a wait. Requests for installation tokens are not measured. |
 | `git_hubby_requeues_total` | `controller`, `reason` | Requeue decisions. Reasons: `success` (drift detection), `rate_limit`, `startup_spread`, `user_action`, `awaits_github`, `retry_later`, `archived_repository`, `new_repository`, `dependents_exist`, `error`, `shutdown`. |
 | `git_hubby_component_reconcile_duration_seconds` | `kind`, `component`, `outcome` | Histogram of the reconciliation of each component (condition) of a resource. Outcomes: `success`, `error`, `user_action`, `retry_later`, `stopped`. |
 | `git_hubby_component_reconcile_skipped_total` | `kind`, `component` | Components skipped because an earlier component stopped the run on purpose (e.g. archived repositories). |

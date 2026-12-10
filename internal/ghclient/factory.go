@@ -62,19 +62,6 @@ type AppConfig struct {
 	CredentialsSecretName string
 }
 
-type RateLimitedError struct {
-	ResetTime time.Time
-}
-
-func (e RateLimitedError) Error() string {
-	return fmt.Sprintf("GitHub rate limit exceeded, reset time: %v", e.ResetTime)
-}
-
-func (e RateLimitedError) Is(err error) bool {
-	var rateLimitedError *RateLimitedError
-	return errors.As(err, &rateLimitedError)
-}
-
 // DefaultClientConfig returns a configuration with sensible defaults
 func DefaultClientConfig() *ClientConfig {
 	return &ClientConfig{
@@ -210,69 +197,6 @@ func (m *CachingGitHubClientFactory) GetClient(ctx context.Context, cacheKey str
 	return m.checkRateLimit(ctx, cacheKey, app.InstallationID, clientToCache)
 }
 
-// checkTrackedRateLimit applies the shared threshold and refresh policy.
-// The caller chooses which categories and staleness rule apply to its operation.
-func checkTrackedRateLimit(
-	ctx context.Context,
-	registry *ratelimit.OrgRateLimitRegistry,
-	orgLogin string,
-	installationID int64,
-	isStale func() bool,
-	refresh func(context.Context) (*github.RateLimits, error),
-	categories ...ratelimit.Category,
-) error {
-	if registry == nil {
-		return nil
-	}
-	log := logf.FromContext(ctx)
-	check := func() error {
-		if stalled, delay := registry.ShouldStall(orgLogin, categories...); stalled {
-			log.V(1).Info("Per-org rate limit stall detected, requeuing", "org", orgLogin, "delay", delay)
-			return &RateLimitedError{ResetTime: time.Now().Add(delay)}
-		}
-		return nil
-	}
-	if err := check(); err != nil {
-		return err
-	}
-	if !isStale() {
-		return nil
-	}
-	if refresh == nil {
-		return errors.New("GitHub client is required to refresh the rate limit")
-	}
-	limits, err := refresh(ctx)
-	if err != nil {
-		log.V(1).Info("Could not refresh rate limit registry, continuing without refresh", "org", orgLogin, "error", err)
-		return nil
-	}
-	registry.UpdateFromRateLimitResponse(orgLogin, limits, installationID)
-	return check()
-}
-
-// checkGraphQLRateLimit checks the GraphQL rate limit for the client using the registry.
-// It returns an error if the client should stall due to rate limiting.
-func (g *GitHubClientWrapper) checkGraphQLRateLimit(ctx context.Context) error {
-	return checkTrackedRateLimit(ctx, g.registry, g.orgLogin, g.installationID,
-		func() bool { return g.registry.IsCategoryStale(g.orgLogin, ratelimit.CategoryGraphQL) },
-		g.GetRateLimit, ratelimit.CategoryGraphQL)
-}
-
-// checkRateLimit enforces rate-limit gating for the given org using the registry when available.
-// It is called at the end of GetClient once a client has been acquired (cached or newly created).
-func (m *CachingGitHubClientFactory) checkRateLimit(ctx context.Context, orgLogin string, installationID int64, ghClient GitHubClient) (GitHubClient, error) {
-	if m.orgRegistry == nil {
-		return ghClient, nil
-	}
-	// GraphQL is checked when it is used, so its quota does not block REST-only reconciliations.
-	if err := checkTrackedRateLimit(ctx, m.orgRegistry, orgLogin, installationID,
-		func() bool { return m.orgRegistry.IsStale(orgLogin) },
-		ghClient.GetRateLimit, ratelimit.CategoryCore, ratelimit.CategorySearch, ratelimit.CategoryCodeSearch); err != nil {
-		return nil, err
-	}
-	return ghClient, nil
-}
-
 // getCachedClient returns an existing client without creating a new one, only if the cached
 // client was created with the same credential secret.
 func (m *CachingGitHubClientFactory) getCachedClient(cacheKey string, secretName string) GitHubClient {
@@ -361,14 +285,19 @@ func (m *CachingGitHubClientFactory) buildCoreTransport(creds *AppCredentials, a
 	// Start with the base transport
 	rt := http.DefaultTransport
 
-	// Rate limiting (bottom layer) – shared state per App ID so all installations are counted together
-	if state, exists := m.rateLimitStates[creds.AppID]; !exists {
-		primary := github_ratelimit.NewPrimaryLimiter(rt)
-		m.rateLimitStates[creds.AppID] = primary.GetState()
-		rt = github_ratelimit.NewSecondaryLimiter(primary)
+	// Primary rate limiting (bottom layer) – shared state per App ID so all installations are counted together
+	var primary *github_ratelimit.PrimaryRateLimiter
+	if state, exists := m.rateLimitStates[creds.AppID]; exists {
+		primary = github_ratelimit.NewPrimaryLimiter(rt, github_primary_ratelimit.WithSharedState(state))
 	} else {
-		rt = github_ratelimit.New(rt, github_primary_ratelimit.WithSharedState(state))
+		primary = github_ratelimit.NewPrimaryLimiter(rt)
+		m.rateLimitStates[creds.AppID] = primary.GetState()
 	}
+
+	// Secondary rate limiting: detect-only, see newSecondaryRateLimitGuard in ratelimit_guard.go.
+	// It never sleeps inside RoundTrip, so a secondary rate limit cannot park the goroutine that
+	// is reconciling this org (shared by the REST and GraphQL clients built on this transport).
+	rt = newSecondaryRateLimitGuard(primary, orgLogin, creds.AppID, m.orgRegistry)
 
 	// Authentication
 	rt = AuthorizeGitHubAccess(rt, creds.AppID, appInstallationID, creds.PrivateKey, AuthOptions{Resilient: m.config.ResilientAuth})
@@ -378,8 +307,7 @@ func (m *CachingGitHubClientFactory) buildCoreTransport(creds *AppCredentials, a
 		rt = newRateLimitTrackerTransport(rt, orgLogin, creds.AppID, m.orgRegistry)
 	}
 
-	// OpenTelemetry instrumentation below retry and pagination, so that every request attempt and page is measured
-	// individually. The duration includes waiting in the secondary rate limiter below.
+	// OpenTelemetry instrumentation below retry and pagination, so that every request attempt and page is measured individually.
 	return otelhttp.NewTransport(rt, otelhttp.WithMeterProvider(m.meterProvider()))
 }
 
