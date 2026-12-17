@@ -100,7 +100,7 @@ type ClientInfo struct {
 
 // CachingGitHubClientFactory creates and caches GitHub clients with proper lifecycle and thread safety.
 // Credentials are cached per secret name and clients are cached per organization (cacheKey).
-// Rate limit state is shared per GitHub App ID so all installations of the same App share a quota bucket.
+// Primary rate limit state is shared per GitHub Installation ID so all installations of the same App share a quota bucket.
 type CachingGitHubClientFactory struct {
 	mu               sync.RWMutex
 	clients          map[string]*ClientInfo
@@ -355,16 +355,16 @@ func (m *CachingGitHubClientFactory) buildClientsWithMiddleware(appInstallationI
 
 // buildCoreTransport constructs the middleware shared by the REST and GraphQL clients:
 // rate limiters, authentication, rate limit tracking and HTTP metrics.
-// Rate limit state is shared per GitHub App ID so installations of the same App share a quota bucket.
+// Primary rate limit state is shared per GitHub Installation ID so installations of the same App share a quota bucket.
 // If the factory has an OrgRateLimitRegistry, a tracker transport is inserted to record response headers.
 func (m *CachingGitHubClientFactory) buildCoreTransport(creds *AppCredentials, appInstallationID int64, orgLogin string) http.RoundTripper {
 	// Start with the base transport
 	rt := http.DefaultTransport
 
-	// Rate limiting (bottom layer) – shared state per App ID so all installations are counted together
-	if state, exists := m.rateLimitStates[creds.AppID]; !exists {
+	// Rate limiting (bottom layer) – share primary limit state between clients of the same App Installation.
+	if state, exists := m.rateLimitStates[appInstallationID]; !exists {
 		primary := github_ratelimit.NewPrimaryLimiter(rt)
-		m.rateLimitStates[creds.AppID] = primary.GetState()
+		m.rateLimitStates[appInstallationID] = primary.GetState()
 		rt = github_ratelimit.NewSecondaryLimiter(primary)
 	} else {
 		rt = github_ratelimit.New(rt, github_primary_ratelimit.WithSharedState(state))
