@@ -242,6 +242,43 @@ var _ = Describe("OrgRateLimitRegistry", func() {
 		})
 	})
 
+	Describe("IsCoolingDown", func() {
+		It("returns false for an org with no recorded state", func() {
+			_, cooling := registry.IsCoolingDown("unknown", ratelimit.CategoryCore)
+			Expect(cooling).To(BeFalse())
+		})
+
+		It("returns the cooldown deadline while it is active, ignoring quota", func() {
+			until := time.Now().Add(time.Minute)
+			registry.SetCooldown("my-org", ratelimit.CategoryCore, until, 1)
+
+			deadline, cooling := registry.IsCoolingDown("my-org", ratelimit.CategoryCore)
+			Expect(cooling).To(BeTrue())
+			Expect(deadline).To(BeTemporally("==", until))
+		})
+
+		It("does not report a cooldown for a different category", func() {
+			registry.SetCooldown("my-org", ratelimit.CategoryGraphQL, time.Now().Add(time.Minute), 1)
+
+			_, cooling := registry.IsCoolingDown("my-org", ratelimit.CategoryCore)
+			Expect(cooling).To(BeFalse())
+		})
+
+		It("stops reporting a cooldown once it has passed", func() {
+			registry.SetCooldown("my-org", ratelimit.CategoryCore, time.Now().Add(-time.Second), 1)
+
+			_, cooling := registry.IsCoolingDown("my-org", ratelimit.CategoryCore)
+			Expect(cooling).To(BeFalse())
+		})
+
+		It("ignores low remaining quota when there is no cooldown", func() {
+			registry.Update("my-org", ratelimit.CategoryCore, 0, 5000, time.Now().Add(time.Hour), 1)
+
+			_, cooling := registry.IsCoolingDown("my-org", ratelimit.CategoryCore)
+			Expect(cooling).To(BeFalse())
+		})
+	})
+
 	Describe("IsStale", func() {
 		It("returns true for unknown orgs", func() {
 			Expect(registry.IsStale("unknown")).To(BeTrue())

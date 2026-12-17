@@ -209,6 +209,24 @@ func (r *OrgRateLimitRegistry) SetCooldown(orgLogin string, category Category, u
 	return until
 }
 
+// IsCoolingDown reports whether a cooldown set via SetCooldown is still active for the given org
+// and category, ignoring remaining-quota thresholds (see ShouldStall for quota-based stalling).
+// It returns the cooldown deadline if one is active.
+func (r *OrgRateLimitRegistry) IsCoolingDown(orgLogin string, category Category) (time.Time, bool) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+
+	state, exists := r.states[orgLogin]
+	if !exists {
+		return time.Time{}, false
+	}
+	until, ok := state.Cooldowns[category]
+	if !ok || !until.After(time.Now()) {
+		return time.Time{}, false
+	}
+	return until, true
+}
+
 // setCategoryState records an organization's category state and updates its metrics.
 func (r *OrgRateLimitRegistry) setCategoryState(org *OrgState, category Category, state *CategoryState) {
 	org.Categories[category] = state
