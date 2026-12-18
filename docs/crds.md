@@ -945,6 +945,7 @@ _Appears in:_
 | --- | --- | --- | --- |
 | `checks` _[StatusCheck](#statuscheck) array_ | Checks lists the required status checks that must pass. |  | AtMostOneOf: [integrationId appSlug] <br />MaxItems: 100 <br />MinItems: 1 <br />Required: \{\} <br /> |
 | `strictPolicy` _boolean_ | StrictPolicy requires branches to be up to date with the base branch before merging.<br />When enabled, branches must include the latest changes from the base branch.<br />This prevents merge conflicts but may require additional merges/rebases. |  | Optional: \{\} <br /> |
+| `doNotEnforceOnCreate` _boolean_ | DoNotEnforceOnCreate disables enforcement of required status checks on newly created refs.<br />When true, the status checks are not enforced on the first push creating the ref. | false | Optional: \{\} <br /> |
 
 
 #### RuleWorkflow

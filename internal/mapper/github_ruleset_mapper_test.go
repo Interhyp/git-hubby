@@ -55,7 +55,8 @@ var _ = Describe("GitHub Ruleset Mapper", func() {
 									Context: "ci/test",
 								},
 							},
-							StrictPolicy: new(true),
+							StrictPolicy:         new(true),
+							DoNotEnforceOnCreate: new(true),
 						},
 						CopilotReview: &githubv1alpha1.CopilotCodeReviewRule{
 							ReviewOnPush:            new(true),
@@ -123,6 +124,7 @@ var _ = Describe("GitHub Ruleset Mapper", func() {
 			// Check for required status checks rule
 			Expect(hasRule(githubRuleset.Rules, "required_status_checks")).To(BeTrue())
 			Expect(githubRuleset.Rules.RequiredStatusChecks.RequiredStatusChecks).To(HaveLen(2))
+			Expect(githubRuleset.Rules.RequiredStatusChecks.GetDoNotEnforceOnCreate()).To(BeTrue())
 
 			// Check for pattern rules
 			Expect(hasRule(githubRuleset.Rules, "commit_message_pattern")).To(BeTrue())
@@ -699,6 +701,19 @@ var _ = Describe("GitHub Ruleset Mapper", func() {
 			githubRuleset.Rules.RequiredStatusChecks.RequiredStatusChecks[0].Context = "different-context"
 			differs := RulesetsDiffer(rulesetPreset.Spec, githubRuleset)
 			Expect(differs).To(BeTrue())
+		})
+
+		It("should return true when required status check do-not-enforce-on-create differs", func() {
+			rulesetPreset.Spec.Rules.RequiredStatusChecks.DoNotEnforceOnCreate = new(true)
+			githubRuleset.Rules.RequiredStatusChecks.DoNotEnforceOnCreate = new(false)
+			differs := RulesetsDiffer(rulesetPreset.Spec, githubRuleset)
+			Expect(differs).To(BeTrue())
+		})
+
+		It("should treat nil required status check do-not-enforce-on-create as false", func() {
+			githubRuleset.Rules.RequiredStatusChecks.DoNotEnforceOnCreate = new(false)
+			differs := RulesetsDiffer(rulesetPreset.Spec, githubRuleset)
+			Expect(differs).To(BeFalse())
 		})
 
 		It("should return true when pattern rules differ", func() {
