@@ -153,6 +153,7 @@ func mapRules(rules *githubv1alpha1.RulesetRules, ruleset *github.RepositoryRule
 		githubRules.RequiredStatusChecks = &github.RequiredStatusChecksRuleParameters{
 			RequiredStatusChecks:             statusChecks,
 			StrictRequiredStatusChecksPolicy: utils.WithDefault(rules.RequiredStatusChecks.StrictPolicy, false),
+			DoNotEnforceOnCreate:             rules.RequiredStatusChecks.DoNotEnforceOnCreate,
 		}
 	}
 
@@ -675,6 +676,10 @@ func requiredStatusChecksDiffer(presetChecks *githubv1alpha1.RequiredStatusCheck
 	}
 
 	if utils.WithDefault(presetChecks.StrictPolicy, false) != githubChecks.StrictRequiredStatusChecksPolicy {
+		return true
+	}
+
+	if utils.WithDefault(presetChecks.DoNotEnforceOnCreate, false) != githubChecks.GetDoNotEnforceOnCreate() {
 		return true
 	}
 

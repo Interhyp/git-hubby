@@ -51,18 +51,19 @@ var MergeRules = map[string]MergeKind{
 	"rules.pullRequest.requiredReviewers": MergeKeyed,
 	"rules.requiredStatusChecks":          MergeRecursive,
 	// key: context + appSlug/integrationId
-	"rules.requiredStatusChecks.checks":           MergeKeyed,
-	"rules.requiredStatusChecks.strictPolicy":     MergeInherit,
-	"rules.commitMessagePattern":                  MergeAtomic,
-	"rules.commitAuthorEmailPattern":              MergeAtomic,
-	"rules.committerEmailPattern":                 MergeAtomic,
-	"rules.branchNamePattern":                     MergeAtomic,
-	"rules.tagNamePattern":                        MergeAtomic,
-	"rules.copilotReview":                         MergeRecursive,
-	"rules.copilotReview.reviewOnPush":            MergeInherit,
-	"rules.copilotReview.reviewDraftPullRequests": MergeInherit,
-	"rules.workflows":                             MergeRecursive,
-	"rules.workflows.doNotEnforceOnCreate":        MergeInherit,
+	"rules.requiredStatusChecks.checks":               MergeKeyed,
+	"rules.requiredStatusChecks.strictPolicy":         MergeInherit,
+	"rules.requiredStatusChecks.doNotEnforceOnCreate": MergeInherit,
+	"rules.commitMessagePattern":                      MergeAtomic,
+	"rules.commitAuthorEmailPattern":                  MergeAtomic,
+	"rules.committerEmailPattern":                     MergeAtomic,
+	"rules.branchNamePattern":                         MergeAtomic,
+	"rules.tagNamePattern":                            MergeAtomic,
+	"rules.copilotReview":                             MergeRecursive,
+	"rules.copilotReview.reviewOnPush":                MergeInherit,
+	"rules.copilotReview.reviewDraftPullRequests":     MergeInherit,
+	"rules.workflows":                                 MergeRecursive,
+	"rules.workflows.doNotEnforceOnCreate":            MergeInherit,
 	// key: repositoryName + path
 	"rules.workflows.workflows": MergeKeyed,
 }
@@ -119,6 +120,7 @@ func mergeStatusChecks(parent, child v1alpha1.RequiredStatusChecks) v1alpha1.Req
 	out := parent
 	out.Checks = mergeKeyed(parent.Checks, child.Checks, statusCheckKey)
 	out.StrictPolicy = inherit(parent.StrictPolicy, child.StrictPolicy)
+	out.DoNotEnforceOnCreate = inherit(parent.DoNotEnforceOnCreate, child.DoNotEnforceOnCreate)
 	return out
 }
 

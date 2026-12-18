@@ -30,6 +30,9 @@ type RequiredStatusChecksApplyConfiguration struct {
 	// When enabled, branches must include the latest changes from the base branch.
 	// This prevents merge conflicts but may require additional merges/rebases.
 	StrictPolicy *bool `json:"strictPolicy,omitempty"`
+	// DoNotEnforceOnCreate disables enforcement of required status checks on newly created refs.
+	// When true, the status checks are not enforced on the first push creating the ref.
+	DoNotEnforceOnCreate *bool `json:"doNotEnforceOnCreate,omitempty"`
 }
 
 // RequiredStatusChecksApplyConfiguration constructs a declarative configuration of the RequiredStatusChecks type for use with
@@ -56,5 +59,13 @@ func (b *RequiredStatusChecksApplyConfiguration) WithChecks(values ...*StatusChe
 // If called multiple times, the StrictPolicy field is set to the value of the last call.
 func (b *RequiredStatusChecksApplyConfiguration) WithStrictPolicy(value bool) *RequiredStatusChecksApplyConfiguration {
 	b.StrictPolicy = &value
+	return b
+}
+
+// WithDoNotEnforceOnCreate sets the DoNotEnforceOnCreate field in the declarative configuration to the given value
+// and returns the receiver, so that objects can be built by chaining "With" function invocations.
+// If called multiple times, the DoNotEnforceOnCreate field is set to the value of the last call.
+func (b *RequiredStatusChecksApplyConfiguration) WithDoNotEnforceOnCreate(value bool) *RequiredStatusChecksApplyConfiguration {
+	b.DoNotEnforceOnCreate = &value
 	return b
 }
