@@ -41,8 +41,9 @@ var _ = Describe("RulesetPreset extends with CRD defaulting", func() {
 					RequiredReviewThreadResolution: new(true),
 				},
 				RequiredStatusChecks: &githubv1alpha1.RequiredStatusChecks{
-					StrictPolicy: new(true),
-					Checks:       []githubv1alpha1.StatusCheck{{Context: "parent"}},
+					StrictPolicy:         new(true),
+					DoNotEnforceOnCreate: new(true),
+					Checks:               []githubv1alpha1.StatusCheck{{Context: "parent"}},
 				},
 				CopilotReview: &githubv1alpha1.CopilotCodeReviewRule{
 					ReviewOnPush:            new(false),
@@ -87,6 +88,7 @@ var _ = Describe("RulesetPreset extends with CRD defaulting", func() {
 		Expect(r.PullRequest.RequiredReviewThreadResolution).To(HaveValue(BeTrue()))
 		Expect(r.PullRequest.RequiredApprovingReviewCount).To(Equal(1))
 		Expect(r.RequiredStatusChecks.StrictPolicy).To(HaveValue(BeTrue()))
+		Expect(r.RequiredStatusChecks.DoNotEnforceOnCreate).To(HaveValue(BeTrue()))
 		Expect(r.CopilotReview.ReviewOnPush).To(HaveValue(BeFalse()))
 		Expect(r.CopilotReview.ReviewDraftPullRequests).To(HaveValue(BeFalse()))
 	})

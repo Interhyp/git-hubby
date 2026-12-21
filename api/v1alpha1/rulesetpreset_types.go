@@ -491,7 +491,6 @@ type RequiredStatusChecks struct {
 	// DoNotEnforceOnCreate disables enforcement of required status checks on newly created refs.
 	// When true, the status checks are not enforced on the first push creating the ref.
 	// +optional
-	// +default:value=false
 	DoNotEnforceOnCreate *bool `json:"doNotEnforceOnCreate,omitempty"`
 }
 

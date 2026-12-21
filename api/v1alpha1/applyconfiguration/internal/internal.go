@@ -851,7 +851,6 @@ var schemaYAML = typed.YAMLObject(`types:
     - name: doNotEnforceOnCreate
       type:
         scalar: boolean
-      default: false
     - name: strictPolicy
       type:
         scalar: boolean
