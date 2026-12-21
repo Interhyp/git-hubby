@@ -36,6 +36,9 @@ type RateLimitConfig struct {
 	// ResetGracePeriodSeconds is added to the GitHub reset time before allowing reconciliation to resume.
 	// Use ResetGracePeriod to get it as a duration.
 	ResetGracePeriodSeconds int `env:"RATE_LIMIT_RESET_GRACE_PERIOD_SECONDS" envDefault:"10"`
+	// ResumeJitterSeconds is the maximum random delay added to rate-limit requeues, so that workers blocked by the
+	// same limit do not resume at once. 0 disables it. Use ResumeJitter to get it as a duration.
+	ResumeJitterSeconds int `env:"RATE_LIMIT_RESUME_JITTER_SECONDS" envDefault:"30"`
 	// StalenessThresholdMinutes is how many minutes old registry data can be before refreshing.
 	// Use StalenessThreshold to get it as a duration.
 	StalenessThresholdMinutes int `env:"RATE_LIMIT_STALENESS_THRESHOLD_MINUTES" envDefault:"5"`
@@ -44,6 +47,11 @@ type RateLimitConfig struct {
 // ResetGracePeriod returns ResetGracePeriodSeconds as a duration.
 func (c RateLimitConfig) ResetGracePeriod() time.Duration {
 	return time.Duration(c.ResetGracePeriodSeconds) * time.Second
+}
+
+// ResumeJitter returns ResumeJitterSeconds as a duration.
+func (c RateLimitConfig) ResumeJitter() time.Duration {
+	return time.Duration(c.ResumeJitterSeconds) * time.Second
 }
 
 // StalenessThreshold returns StalenessThresholdMinutes as a duration.

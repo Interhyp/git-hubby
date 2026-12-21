@@ -47,9 +47,11 @@ var _ = Describe("RequeuePolicy", func() {
 			Expect(p.successJitter).To(Equal(18 * time.Minute))
 		})
 
-		It("takes the grace period for secondary limits from the config", func() {
-			cfg := config.Config{RateLimitConfig: config.RateLimitConfig{ResetGracePeriodSeconds: 25}}
-			Expect(NewRequeuePolicy(cfg).rateLimitGracePeriod).To(Equal(25 * time.Second))
+		It("takes the grace period and resume jitter for rate limits from the config", func() {
+			cfg := config.Config{RateLimitConfig: config.RateLimitConfig{ResetGracePeriodSeconds: 25, ResumeJitterSeconds: 40}}
+			p := NewRequeuePolicy(cfg)
+			Expect(p.rateLimitGracePeriod).To(Equal(25 * time.Second))
+			Expect(p.resumeJitter).To(Equal(40 * time.Second))
 		})
 
 		It("clamps the jitter percentage to [0, 100]", func() {
@@ -371,6 +373,17 @@ var _ = Describe("RequeuePolicy", func() {
 				Expect(returnErr).To(BeIdenticalTo(err), "error: %v", err)
 				Expect(result).To(Equal(ctrl.Result{}), "error: %v", err)
 			}
+		})
+
+		It("adds the random resume jitter to rate limit requeues", func() {
+			policy.resumeJitter = 30 * time.Second
+			policy.randN = func(n time.Duration) time.Duration {
+				Expect(n).To(Equal(30 * time.Second))
+				return 7 * time.Second
+			}
+			result, returnErr := policy.OnFactoryError(ctx, &ghclient.RateLimitedError{ResetTime: time.Now().Add(5 * time.Minute)})
+			Expect(returnErr).ToNot(HaveOccurred())
+			Expect(result.RequeueAfter).To(BeNumerically("~", 5*time.Minute+7*time.Second, time.Second))
 		})
 
 		It("adds the registry grace period to secondary limit waits", func() {

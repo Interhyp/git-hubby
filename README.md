@@ -229,6 +229,7 @@ Each reconciliation task sets its own condition; `Ready` aggregates them. Failed
 |----------|---------|-------------|
 | `RATE_LIMIT_STALL_THRESHOLD_CORE` | `100` | Minimum remaining core API calls before stalling reconciliation for an org |
 | `RATE_LIMIT_RESET_GRACE_PERIOD_SECONDS` | `10` | Seconds added to the GitHub reset time before allowing reconciliation to resume |
+| `RATE_LIMIT_RESUME_JITTER_SECONDS` | `30` | Maximum random delay added to rate-limit requeues, so workers blocked by the same limit do not resume at once; `0` disables it |
 | `RATE_LIMIT_STALENESS_THRESHOLD_MINUTES` | `5` | Minutes after which cached rate-limit data is refreshed via `GET /rate_limit` |
 
 ### Feature Flags

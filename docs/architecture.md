@@ -101,6 +101,7 @@ The operator uses a **per-organization, per-category** rate limit registry (`Org
 | `RATE_LIMIT_STALL_THRESHOLD_CORE` | `100` | Minimum remaining core API calls before stalling reconciliation for an org |
 | `RATE_LIMIT_STALL_THRESHOLD_GRAPHQL` | `100` | Minimum remaining GraphQL points before stalling GraphQL requests for an org; `0` disables this threshold |
 | `RATE_LIMIT_RESET_GRACE_PERIOD_SECONDS` | `10` | Seconds added to rate-limit reset times and cooldown deadlines before allowing reconciliation to resume |
+| `RATE_LIMIT_RESUME_JITTER_SECONDS` | `30` | Maximum random delay added to rate-limit requeues, so workers blocked by the same limit do not resume at once; `0` disables it |
 | `RATE_LIMIT_STALENESS_THRESHOLD_MINUTES` | `5` | Minutes after which registry data is considered stale and refreshed via `GET /rate_limit` |
 
 Each organization is tracked independently, so a heavily used org does not delay reconciliation of others.

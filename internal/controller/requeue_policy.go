@@ -39,6 +39,9 @@ type RequeuePolicy struct {
 	successJitter time.Duration
 	// rateLimitGracePeriod is added to secondary rate limit waits, matching the grace period of registry cooldowns.
 	rateLimitGracePeriod time.Duration
+	// resumeJitter is the maximum random offset added to rate-limit requeues. The offset is positive only, so no
+	// worker resumes before its limit or cooldown ends.
+	resumeJitter time.Duration
 	// randN returns a random duration in [0, n); replaceable in tests. Defaults to rand.N.
 	randN func(n time.Duration) time.Duration
 	// controllerName labels the requeue metrics, see ForController.
@@ -52,6 +55,7 @@ func NewRequeuePolicy(cfg config.Config) *RequeuePolicy {
 		gitHubStateInterval:  cfg.GitHubStateRequeueInterval(),
 		successJitter:        cfg.SuccessRequeueJitter(),
 		rateLimitGracePeriod: cfg.RateLimitConfig.ResetGracePeriod(),
+		resumeJitter:         cfg.RateLimitConfig.ResumeJitter(),
 	}
 }
 
@@ -77,13 +81,22 @@ func (p *RequeuePolicy) OnSuccess() ctrl.Result {
 }
 
 func (p *RequeuePolicy) randomJitter() time.Duration {
-	if p.successJitter <= 0 {
+	return p.randomOffset(p.successJitter)
+}
+
+// randomResumeJitter returns the random offset for a rate-limit requeue, see resumeJitter.
+func (p *RequeuePolicy) randomResumeJitter() time.Duration {
+	return p.randomOffset(p.resumeJitter)
+}
+
+func (p *RequeuePolicy) randomOffset(window time.Duration) time.Duration {
+	if window <= 0 {
 		return 0
 	}
 	if p.randN != nil {
-		return p.randN(p.successJitter)
+		return p.randN(window)
 	}
-	return rand.N(p.successJitter)
+	return rand.N(window)
 }
 
 // OnFactoryError returns the result for errors that occur before the reconciliation, i.e. while the reconciler is
@@ -115,7 +128,8 @@ func (p *RequeuePolicy) OnFactoryError(ctx context.Context, err error) (ctrl.Res
 		resetTime = &t
 	}
 	if resetTime != nil {
-		delay := max(time.Until(*resetTime), minRateLimitRequeueDelay)
+		// The random offset spreads workers that were blocked by the same limit, so they do not resume at once.
+		delay := max(time.Until(*resetTime), minRateLimitRequeueDelay) + p.randomResumeJitter()
 		logPkg.FromContext(ctx).Info("GitHub API rate limit reached, requeuing after reset time", "resetTime", *resetTime, "requeueAfter", delay)
 		return p.RequeueAfter(RequeueReasonRateLimit, delay), nil
 	}
