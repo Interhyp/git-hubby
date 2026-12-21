@@ -848,6 +848,9 @@ var schemaYAML = typed.YAMLObject(`types:
           elementType:
             namedType: com.github.Interhyp.git-hubby.api.v1alpha1.StatusCheck
           elementRelationship: atomic
+    - name: doNotEnforceOnCreate
+      type:
+        scalar: boolean
     - name: strictPolicy
       type:
         scalar: boolean

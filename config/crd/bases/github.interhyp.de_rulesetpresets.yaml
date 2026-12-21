@@ -641,6 +641,11 @@ spec:
                         maxItems: 100
                         minItems: 1
                         type: array
+                      doNotEnforceOnCreate:
+                        description: |-
+                          DoNotEnforceOnCreate disables enforcement of required status checks on newly created refs.
+                          When true, the status checks are not enforced on the first push creating the ref.
+                        type: boolean
                       strictPolicy:
                         description: |-
                           StrictPolicy requires branches to be up to date with the base branch before merging.
