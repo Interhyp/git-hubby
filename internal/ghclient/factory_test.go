@@ -1,12 +1,97 @@
 package ghclient
 
 import (
+	"context"
+	"crypto/rand"
+	"crypto/rsa"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"strings"
 	"testing"
+	"time"
 
+	"github.com/gofri/go-github-ratelimit/v2/github_ratelimit/github_primary_ratelimit"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	corev1 "k8s.io/api/core/v1"
 )
+
+type factoryRateLimitTransport struct {
+	apiPaths []string
+}
+
+func (t *factoryRateLimitTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	status := http.StatusOK
+	body := `{}`
+	headers := make(http.Header)
+
+	if strings.HasSuffix(req.URL.Path, "/access_tokens") {
+		status = http.StatusCreated
+		body = fmt.Sprintf(`{"token":"test-token","expires_at":%q}`, time.Now().Add(time.Hour).UTC().Format(time.RFC3339))
+	} else {
+		t.apiPaths = append(t.apiPaths, req.URL.Path)
+		if req.URL.Path == "/orgs/exhausted" {
+			status = http.StatusForbidden
+			headers.Set("X-RateLimit-Remaining", "0")
+			headers.Set("X-RateLimit-Reset", fmt.Sprint(time.Now().Add(time.Minute).Unix()))
+			headers.Set("X-RateLimit-Resource", "core")
+		}
+	}
+
+	return &http.Response{
+		StatusCode: status,
+		Header:     headers,
+		Body:       io.NopCloser(strings.NewReader(body)),
+		Request:    req,
+	}, nil
+}
+
+var _ = Describe("GitHub client primary rate limits", func() {
+	DescribeTable("isolates App Installations while sharing limits between clients of the same App Installation", func(resilientAuth bool) {
+		transport := &factoryRateLimitTransport{}
+		previousTransport := http.DefaultTransport
+		http.DefaultTransport = transport
+		DeferCleanup(func() { http.DefaultTransport = previousTransport })
+
+		key, err := rsa.GenerateKey(rand.Reader, 2048)
+		Expect(err).NotTo(HaveOccurred())
+		creds := &AppCredentials{AppID: 1, PrivateKey: key}
+		config := DefaultClientConfig()
+		config.ResilientAuth = resilientAuth
+		factory, err := NewGitHubCachingClientFactory(config, nil, "", nil)
+		Expect(err).NotTo(HaveOccurred())
+
+		exhaustedClient, _, err := factory.buildClientsWithMiddleware(11, creds, "exhausted")
+		Expect(err).NotTo(HaveOccurred())
+		sharedClient, _, err := factory.buildClientsWithMiddleware(11, creds, "shared")
+		Expect(err).NotTo(HaveOccurred())
+		otherClient, _, err := factory.buildClientsWithMiddleware(22, creds, "other")
+		Expect(err).NotTo(HaveOccurred())
+
+		_, _, err = sharedClient.Organizations.Get(context.Background(), "shared-before")
+		Expect(err).NotTo(HaveOccurred())
+		_, _, err = otherClient.Organizations.Get(context.Background(), "other-before")
+		Expect(err).NotTo(HaveOccurred())
+
+		_, _, err = exhaustedClient.Organizations.Get(context.Background(), "exhausted")
+		var limitErr *github_primary_ratelimit.RateLimitReachedError
+		Expect(errors.As(err, &limitErr)).To(BeTrue())
+
+		_, _, err = sharedClient.Organizations.Get(context.Background(), "shared")
+		Expect(errors.As(err, &limitErr)).To(BeTrue())
+
+		_, _, err = otherClient.Organizations.Get(context.Background(), "other")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(transport.apiPaths).To(Equal([]string{
+			"/orgs/shared-before", "/orgs/other-before", "/orgs/exhausted", "/orgs/other",
+		}))
+	},
+		Entry("with fresh App Installation tokens", false),
+		Entry("with cached App Installation tokens", true),
+	)
+})
 
 var _ = Describe("Parsing Credentials", func() {
 
