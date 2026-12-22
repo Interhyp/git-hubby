@@ -389,12 +389,13 @@ var _ = Describe("ReconcileTeams", func() {
 				TeamRef: v1alpha1.TeamRef{Name: "does-not-exist"},
 				Role:    "read",
 			}}
+			repositoryTeams = []*github.Team{{Slug: new("security-team"), Permission: new("triage")}}
 		})
 
-		It("should skip unknown teams and not fail", func() {
-			Expect(err).NotTo(HaveOccurred())
+		It("should report the team outside the organization and keep existing assignments", func() {
 			Expect(addCalls).To(BeEmpty())
 			Expect(removeCalls).To(BeEmpty())
+			Expect(err).To(MatchError(ContainSubstring("does-not-exist does not reference organization acme-corp")))
 		})
 	})
 
@@ -413,12 +414,13 @@ var _ = Describe("ReconcileTeams", func() {
 				TeamRef: v1alpha1.TeamRef{Name: "platform-team"},
 				Role:    "read",
 			}}
+			repositoryTeams = []*github.Team{{Slug: new("security-team"), Permission: new("triage")}}
 		})
 
-		It("should skip the team and not fail", func() {
-			Expect(err).NotTo(HaveOccurred())
+		It("should report the unsynced team and keep existing assignments", func() {
 			Expect(addCalls).To(BeEmpty())
 			Expect(removeCalls).To(BeEmpty())
+			Expect(err).To(MatchError(ContainSubstring("platform-team has not been synced to GitHub yet")))
 		})
 	})
 

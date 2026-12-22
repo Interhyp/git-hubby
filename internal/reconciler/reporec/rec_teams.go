@@ -53,11 +53,13 @@ func (r *GitHubRepoReconciler) reconcileTeams(ctx context.Context) error {
 
 		if !teamReferencesOrganization(team, r.Kubernetes.Resource.Spec.OrganizationRef) {
 			log.Info("WARNING: Team referenced in repository spec does not reference the repository's organization", "teamRef", desiredTeam.TeamRef.Name, "organization", r.Kubernetes.Resource.Spec.OrganizationRef.Name)
+			errs = append(errs, fmt.Errorf("team %s does not reference organization %s", desiredTeam.TeamRef.Name, r.Kubernetes.Resource.Spec.OrganizationRef.Name))
 			continue
 		}
 
 		if team.Status.Slug == nil || *team.Status.Slug == "" {
 			log.Info("WARNING: Team referenced in repository spec has not been synced to GitHub yet", "teamRef", desiredTeam.TeamRef.Name)
+			errs = append(errs, fmt.Errorf("team %s has not been synced to GitHub yet", desiredTeam.TeamRef.Name))
 			continue
 		}
 		slug := *team.Status.Slug
@@ -92,9 +94,14 @@ func (r *GitHubRepoReconciler) reconcileTeams(ctx context.Context) error {
 		delete(teamsToDelete, slug)
 	}
 
+	var unresolvedErr error
+	if len(unresolvedTeams) > 0 {
+		unresolvedErr = fmt.Errorf("could not determine the repository role of teams %s; they were left unchanged", strings.Join(unresolvedTeams, ", "))
+	}
+
 	// Preserve existing access until every referenced Team is resolved; an unresolved Team could match any existing slug.
 	if len(errs) > 0 {
-		return errors.Join(errs...)
+		return errors.Join(append(errs, unresolvedErr)...)
 	}
 
 	for _, slug := range teamsToDelete {
@@ -105,8 +112,8 @@ func (r *GitHubRepoReconciler) reconcileTeams(ctx context.Context) error {
 		}
 	}
 
-	if len(unresolvedTeams) > 0 {
-		return fmt.Errorf("could not determine the repository role of teams %s; they were left unchanged", strings.Join(unresolvedTeams, ", "))
+	if unresolvedErr != nil {
+		return unresolvedErr
 	}
 	log.V(1).Info("Successfully reconciled repository teams on GitHub")
 	return nil

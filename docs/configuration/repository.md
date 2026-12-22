@@ -193,7 +193,7 @@ Assign GitHub teams a repository role:
 
 The `role` field accepts the same built-in and custom repository role names as collaborator roles, is validated the same way by the webhook, and defaults to `read`.
 
-If a referenced Team cannot be fetched, existing team assignments are not removed during that reconciliation. Other referenced teams can still have their roles applied.
+If a referenced Team cannot be fetched, does not reference the repository's organization, or has not yet synced its slug to GitHub, the reconciliation reports an error. Existing team assignments are not removed until every referenced Team is resolved, while other referenced teams can still have their roles applied.
 
 A team's current role is read from its repository permission endpoint, so custom roles are compared by name. If GitHub does not report a team's role or the lookup fails, that team is left unchanged, other teams are still reconciled, and the reconciliation reports an error.
 
