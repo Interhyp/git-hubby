@@ -61,14 +61,26 @@ spec:
   allowForking: false
   webCommitSignoffRequired: true
 
-  # --- Team Permissions ---
+  # --- Team Roles ---
   teams:
-    - name: checkout-team
-      permission: push
-    - name: platform-team
-      permission: admin
-    - name: security-team
-      permission: triage
+    - teamRef:
+        name: checkout-team
+      role: write
+    - teamRef:
+        name: platform-team
+      role: admin
+    - teamRef:
+        name: security-team
+      role: triage
+
+  # --- Collaborator Roles ---
+  collaborators:
+    - username: alice
+      role: write
+    - username: bob
+      role: admin
+    - username: charlie
+      role: triage
 
   # --- Webhooks ---
   webhookPresets:
@@ -140,17 +152,54 @@ customProperties:
       - gdpr
 ```
 
-### Team Permissions
+### Collaborator Roles
 
-Assign GitHub teams with specific access levels:
+Assign GitHub collaborators a repository role:
 
-| Permission | Capabilities |
-|------------|-------------|
-| `pull` | Clone, view code and issues |
+| Role | Capabilities |
+|------|-------------|
+| `read` | Clone, view code and issues |
 | `triage` | + Manage issues and PRs (no code changes) |
-| `push` | + Push code, create branches |
+| `moderate` | + Moderate and edit issues and manage pull requests (no code changes) |
+| `write` | + Push code, create branches |
 | `maintain` | + Manage settings (except sensitive) |
 | `admin` | Full access including settings and secrets |
+| Custom repository role | Any custom repository role defined by the organization |
+
+The `role` field accepts a built-in repository role name (`read`, `triage`, `moderate`, `write`, `maintain`, `admin`) or a custom repository role name defined by the organization. The built-in `read` and `write` roles are mapped to the legacy `pull` and `push` permissions expected by the GitHub REST API. If omitted, it defaults to `read`. The validation webhook rejects roles that are neither built-in nor existing custom repository roles in the organization. Each username may appear only once, compared case-insensitively. Referencing a custom role makes the validation webhook query GitHub when the Repository is admitted; if that query fails, the Repository is rejected until GitHub is reachable.
+
+Collaborators who belong to the Organization are always reconciled.
+External collaborators are reconciled according to the `Organization.spec.allowExternalCollaborators` setting:
+  * If set to `true`, external collaborators will also be reconciled.
+  * If set to `false`, requested additions or role changes are skipped with an info-level `WARNING` log to avoid triggering GitHub's invitation workflow. An existing external collaborator who remains in the `collaborators` list is not removed just because this setting is `false`.
+
+When `collaborators` is explicitly specified, any existing collaborator omitted from that list—including external collaborators—is removed as normal. If `collaborators` is omitted (`nil`), collaborator reconciliation is skipped and existing assignments are left unchanged.
+
+Collaborator roles are compared with the direct repository grant, not with higher effective access inherited from teams or the organization. If a collaborator's direct role cannot be determined, that collaborator is left unchanged and the reconciliation reports an error, while other collaborators are still reconciled. If the collaborator list itself cannot be read or is malformed, no collaborator is changed.
+
+### Team Roles
+
+Assign GitHub teams a repository role:
+
+| Role | Capabilities |
+|------|-------------|
+| `read` | Clone, view code and issues |
+| `triage` | + Manage issues and PRs (no code changes) |
+| `moderate` | + Moderate and edit issues and manage pull requests (no code changes) |
+| `write` | + Push code, create branches |
+| `maintain` | + Manage settings (except sensitive) |
+| `admin` | Full access including settings and secrets |
+| Custom repository role | Any custom repository role defined by the organization |
+
+The `role` field accepts the same built-in and custom repository role names as collaborator roles, is validated the same way by the webhook, and defaults to `read`. Each Team may appear only once in `spec.teams`.
+
+Only teams with a direct grant on the repository are managed. Teams that inherit access from their organization or enterprise are left alone, and a desired team that only inherits access receives a direct grant.
+
+When `teams` is explicitly specified, any existing team assignment omitted from that list is removed as normal. If `teams` is omitted (`nil`), team reconciliation is skipped and existing assignments are left unchanged.
+
+If a referenced Team cannot be fetched, does not reference the repository's organization, or has not yet synced its slug to GitHub, the reconciliation reports an error. Existing team assignments are not removed until every referenced Team is resolved, while other referenced teams can still have their roles applied.
+
+For built-in roles, the direct permission reported by the repository team list is authoritative, so nested teams are compared without considering their parent team. Custom roles are compared by exact name through the repository permission endpoint. That endpoint also considers access inherited through a parent team, so custom repository roles on nested teams cannot be resolved reliably; such teams are left unchanged and reported as an error. If GitHub does not report a team's direct permission in the list, or a custom role lookup fails, that team is left unchanged, other teams are still reconciled, and the reconciliation reports an error.
 
 ### Webhooks
 

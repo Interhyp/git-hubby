@@ -108,6 +108,25 @@ type GitHubClient interface {
 	AddTeamMember(ctx context.Context, org string, slug string, username string) error
 	RemoveTeamMember(ctx context.Context, org string, slug string, username string) error
 
+	// Repository teams operations
+	// GetAllRepositoryTeams returns only teams with a direct grant; inherited access is excluded.
+	GetAllRepositoryTeams(ctx context.Context, owner, repo string) ([]*github.Team, error)
+	AddRepositoryTeam(ctx context.Context, org, slug, owner, repo, permission string) error
+	RemoveRepositoryTeam(ctx context.Context, org, slug, owner, repo string) error
+	// GetRepositoryTeamRoleName returns the role name of the team's grant on the repository.
+	// It is empty when GitHub does not report one, in which case the grant cannot be compared.
+	// GitHub also considers access inherited through a parent team, so callers must not use it
+	// to determine direct grants for nested teams.
+	GetRepositoryTeamRoleName(ctx context.Context, org, slug, owner, repo string) (string, error)
+
+	// Repository collaborators operations
+	// GetAllRepositoryCollaborators returns direct grants, with RoleName set to the
+	// repository-assigned role rather than the user's effective role. RoleName is nil
+	// when that role cannot be determined; such collaborators must not be changed.
+	GetAllRepositoryCollaborators(ctx context.Context, owner, repo string) ([]*github.User, error)
+	AddRepositoryCollaborator(ctx context.Context, owner, repo, username, permission string) error
+	RemoveRepositoryCollaborator(ctx context.Context, owner, repo, username string) error
+
 	// Team external group operations
 	GetExternalGroupNamesToIDForOrg(ctx context.Context, org string) (map[string]int64, error)
 	GetExternalGroupsForTeamBySlug(ctx context.Context, org string, slug string) ([]*github.ExternalGroup, error)
@@ -118,6 +137,7 @@ type GitHubClient interface {
 
 	// Roles operations
 	GetRoleByName(ctx context.Context, org string, roleName string) (*github.CustomOrgRole, error)
+	GetAllCustomRepositoryRoles(ctx context.Context, org string) ([]*github.CustomRepoRoles, error)
 
 	// Actions permissions
 	GetActionsPermissionsForOrg(ctx context.Context, org string) (*github.ActionsPermissions, error)

@@ -345,6 +345,91 @@ var _ = Describe("Repository Webhook", func() {
 		})
 	})
 
+	Context("When validating repository roles", func() {
+		It("Should allow built-in roles and default omitted roles without looking up custom roles", func() {
+			obj.Spec.Teams = []githubv1alpha1.RepositoryTeamRole{{
+				TeamRef: githubv1alpha1.TeamRef{Name: "platform-engineers"},
+			}}
+			obj.Spec.Collaborators = []githubv1alpha1.RepositoryCollaboratorRole{
+				{Username: "alice", Role: "read"},
+				{Username: "bob", Role: "triage"},
+				{Username: "carol", Role: "moderate"},
+				{Username: "dave", Role: "write"},
+				{Username: "erin", Role: "maintain"},
+				{Username: "frank", Role: "admin"},
+				{Username: "grace", Role: "WRITE"},
+			}
+
+			warnings, err := validator.ValidateCreate(ctx, obj)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(warnings).To(BeEmpty())
+			Expect(mockClient.GetRoleCalls()).To(BeEmpty())
+		})
+
+		It("Should allow custom repository roles that exist in the organization", func() {
+			mockClient.GetAllCustomRepositoryRolesFunc = func(ctx context.Context, org string) ([]*gogithub.CustomRepoRoles, error) {
+				Expect(org).To(Equal("test-org"))
+				return []*gogithub.CustomRepoRoles{
+					nil,
+					{Name: nil},
+					{Name: new("Labeler")},
+					{Name: new("Security engineer")},
+				}, nil
+			}
+			obj.Spec.Teams = []githubv1alpha1.RepositoryTeamRole{{
+				TeamRef: githubv1alpha1.TeamRef{Name: "platform-engineers"},
+				Role:    "security engineer",
+			}}
+			obj.Spec.Collaborators = []githubv1alpha1.RepositoryCollaboratorRole{{
+				Username: "alice",
+				Role:     "LABELER",
+			}}
+
+			warnings, err := validator.ValidateCreate(ctx, obj)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(warnings).To(BeEmpty())
+			Expect(mockClient.GetRoleCalls()).To(HaveLen(1))
+			Expect(mockClient.GetRoleCalls()[0].Method).To(Equal("GetAllCustomRepositoryRoles"))
+		})
+
+		It("Should reject roles that are not built-in or defined in the organization", func() {
+			mockClient.GetAllCustomRepositoryRolesFunc = func(ctx context.Context, org string) ([]*gogithub.CustomRepoRoles, error) {
+				return []*gogithub.CustomRepoRoles{{Name: new("Labeler")}}, nil
+			}
+			obj.Spec.Teams = []githubv1alpha1.RepositoryTeamRole{{
+				TeamRef: githubv1alpha1.TeamRef{Name: "platform-engineers"},
+				Role:    "Missing team role",
+			}}
+			obj.Spec.Collaborators = []githubv1alpha1.RepositoryCollaboratorRole{{
+				Username: "alice",
+				Role:     "Missing collaborator role",
+			}}
+
+			_, err := validator.ValidateCreate(ctx, obj)
+			Expect(err).To(HaveOccurred())
+			Expect(apierrors.IsInvalid(err)).To(BeTrue())
+			Expect(err.Error()).To(ContainSubstring("spec.teams[0].role"))
+			Expect(err.Error()).To(ContainSubstring("spec.collaborators[0].role"))
+			Expect(err.Error()).To(ContainSubstring("Unsupported value"))
+			Expect(err.Error()).To(ContainSubstring("Labeler"))
+		})
+
+		It("Should return an error when listing custom repository roles fails", func() {
+			mockClient.GetAllCustomRepositoryRolesFunc = func(ctx context.Context, org string) ([]*gogithub.CustomRepoRoles, error) {
+				return nil, errors.New("role lookup failed")
+			}
+			obj.Spec.Collaborators = []githubv1alpha1.RepositoryCollaboratorRole{{
+				Username: "alice",
+				Role:     "Labeler",
+			}}
+
+			_, err := validator.ValidateCreate(ctx, obj)
+			Expect(err).To(HaveOccurred())
+			Expect(err.Error()).To(ContainSubstring("failed to fetch custom repository roles"))
+			Expect(err.Error()).To(ContainSubstring("role lookup failed"))
+		})
+	})
+
 	Context("When validating inline webhooks and webhook ignores", func() {
 		It("Should allow valid inline webhooks and ignore rules", func() {
 			obj.Spec.Webhooks = []githubv1alpha1.WebhookSpec{{

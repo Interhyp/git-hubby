@@ -220,6 +220,55 @@ spec:
                 items:
                   type: string
                 type: array
+              collaborators:
+                description: |-
+                  Collaborators defines direct repository member (collaborator) roles.
+                  Each entry assigns a GitHub user a specific repository role.
+                  Collaborators not present in this list will have their explicit repository access removed.
+                  Organization members are always reconciled. External collaborators are reconciled only when the
+                  referenced Organization has spec.allowExternalCollaborators set to true; otherwise additions and
+                  role changes are skipped to avoid triggering an invitation workflow.
+                  At most 100 collaborator entries are allowed. Usernames must be unique (case-insensitive).
+                  See: https://docs.github.com/en/rest/collaborators/collaborators#add-a-repository-collaborator
+                items:
+                  description: RepositoryCollaboratorRole defines repository-level
+                    access for a GitHub user.
+                  properties:
+                    role:
+                      default: read
+                      description: |-
+                        Role is the GitHub repository role granted to the member for this repository.
+                        - "read": Read-only access
+                        - "triage": Manage issues and pull requests without write access
+                        - "write": Read and write access
+                        - "maintain": Manage repository settings except sensitive/destructive actions
+                        - "moderate": Moderate and edit issues and manage pull requests without write access
+                        - "admin": Full repository administrative access
+                        - custom role name: A custom repository role defined by the organization
+                        The built-in read and write roles are mapped to the legacy pull and push permissions
+                        expected by the GitHub REST API.
+                      type: string
+                    username:
+                      description: |-
+                        Username is the GitHub username of the member.
+                        Supports standard GitHub usernames and Enterprise Managed Users-style
+                        usernames with an underscore suffix (for example: "name-surname_org").
+                      maxLength: 39
+                      minLength: 1
+                      pattern: ^[a-zA-Z0-9](?:-?[a-zA-Z0-9])*(?:_[a-zA-Z0-9](?:-?[a-zA-Z0-9])*)?$
+                      type: string
+                  required:
+                  - username
+                  type: object
+                maxItems: 100
+                type: array
+                x-kubernetes-list-map-keys:
+                - username
+                x-kubernetes-list-type: map
+                x-kubernetes-validations:
+                - message: collaborator usernames must be unique
+                  rule: self.all(x, self.filter(y, y.username.lowerAscii() == x.username.lowerAscii()).size()
+                    <= 1)
               customProperties:
                 description: |-
                   CustomProperties is a list of custom property values to apply to this repository.
@@ -1162,6 +1211,51 @@ spec:
                 x-kubernetes-validations:
                 - message: ruleset names must be unique
                   rule: self.all(x, self.filter(y, y.name == x.name).size() <= 1)
+              teams:
+                description: |-
+                  Teams defines team roles for this repository.
+                  Each entry references an existing Team CRD via TeamRef and assigns it a specific repository role.
+                  Teams not present in this list will have their explicit repository access removed.
+                  At most 100 team entries are allowed, and each team may only be referenced once.
+                  See: https://docs.github.com/en/rest/teams/teams#add-or-update-team-repository-permissions
+                items:
+                  description: RepositoryTeamRole defines repository-level access
+                    for a GitHub team.
+                  properties:
+                    role:
+                      default: read
+                      description: |-
+                        Role is the GitHub repository role granted to the team for this repository.
+                        - "read": Read-only access
+                        - "triage": Manage issues and pull requests without write access
+                        - "write": Read and write access
+                        - "maintain": Manage repository settings except sensitive/destructive actions
+                        - "moderate": Moderate and edit issues and manage pull requests without write access
+                        - "admin": Full repository administrative access
+                        - custom role name: A custom repository role defined by the organization
+                        The built-in read and write roles are mapped to the legacy pull and push permissions
+                        expected by the GitHub REST API.
+                      type: string
+                    teamRef:
+                      description: TeamRef references the Team CRD that should be
+                        granted access to this repository.
+                      properties:
+                        name:
+                          description: Name is the name of the referenced Team CRD.
+                          maxLength: 100
+                          type: string
+                      required:
+                      - name
+                      type: object
+                  required:
+                  - teamRef
+                  type: object
+                maxItems: 100
+                type: array
+                x-kubernetes-validations:
+                - message: team references must be unique
+                  rule: self.all(x, self.filter(y, y.teamRef.name == x.teamRef.name).size()
+                    <= 1)
               visibility:
                 default: private
                 description: |-

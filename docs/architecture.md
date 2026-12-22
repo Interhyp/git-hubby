@@ -171,7 +171,7 @@ The `GitHubCachingClientFactory` maintains a per-process cache of authenticated 
 
 ### Response Caching (`CachingClient`)
 
-Expensive paginated list operations (teams, app installations, org roles) are wrapped in an opt-in TTL cache via `CachingClient`. Caching is controlled at the call site by decorating the context:
+Expensive list operations (teams, app installations, custom org roles, custom repository roles) are wrapped in an opt-in TTL cache via `CachingClient`. Caching is controlled at the call site by decorating the context:
 
 ```go
 ctx = ghclient.WithCache(ctx)  // enables caching for this call

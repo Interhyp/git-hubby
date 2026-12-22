@@ -16,7 +16,7 @@ work queues, process), git-hubby exposes:
 | `git_hubby_requeues_total` | `controller`, `reason` | Requeue decisions. Reasons: `success` (drift detection), `rate_limit`, `startup_spread`, `user_action`, `awaits_github`, `retry_later`, `archived_repository`, `new_repository`, `dependents_exist`, `error`, `shutdown`. |
 | `git_hubby_component_reconcile_duration_seconds` | `kind`, `component`, `outcome` | Histogram of the reconciliation of each component (condition) of a resource. Outcomes: `success`, `error`, `user_action`, `retry_later`, `stopped`. |
 | `git_hubby_component_reconcile_skipped_total` | `kind`, `component` | Components skipped because an earlier component stopped the run on purpose (e.g. archived repositories). |
-| `git_hubby_github_response_cache_lookups_total` | `cache`, `result` | Hits and misses of the response cache for teams, apps and roles. Calls that bypass the cache are not counted. |
+| `git_hubby_github_response_cache_lookups_total` | `cache`, `result` | Hits and misses of the response cache for teams, apps, custom org roles and custom repository roles. Calls that bypass the cache are not counted. |
 | `git_hubby_github_response_cache_invalidations_total` | `cache` | Invalidations of the response cache. |
 | `git_hubby_github_rate_limit_remaining` | `organization`, `category` | Last observed remaining primary rate-limit budget. |
 | `git_hubby_github_rate_limit_budget` | `organization`, `category` | Last observed primary rate-limit budget. |
