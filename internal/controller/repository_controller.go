@@ -42,7 +42,6 @@ type RepositoryCtl struct {
 // +kubebuilder:rbac:groups=github.interhyp.de,namespace=github-configuration,resources=webhookignorepresets,verbs=get;list;watch
 // +kubebuilder:rbac:groups=github.interhyp.de,namespace=github-configuration,resources=rulesetpresets,verbs=get;list;watch
 // +kubebuilder:rbac:groups=github.interhyp.de,namespace=github-configuration,resources=autolinkspresets,verbs=get;list;watch
-// +kubebuilder:rbac:groups=github.interhyp.de,namespace=github-configuration,resources=teams,verbs=get;list;watch
 
 // Reconcile is part of the main kubernetes reconciliation loop which aims to
 // move the current state of the cluster closer to the desired state.
