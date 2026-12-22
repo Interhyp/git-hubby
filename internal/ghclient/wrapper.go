@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/Interhyp/git-hubby/internal/mapper"
 	"github.com/Interhyp/git-hubby/internal/ratelimit"
 	"github.com/bradleyfalzon/ghinstallation/v2"
 	"github.com/gofri/go-github-pagination/githubpagination"
@@ -647,7 +648,7 @@ func directRepositoryRole(edge collaboratorEdge) (string, error) {
 
 	if len(directRoles) == 1 {
 		for _, roleName := range directRoles {
-			return apiRoleName(roleName), nil
+			return mapper.RestPermissionFromRole(roleName), nil
 		}
 	}
 	if len(directRoles) > 1 {
@@ -655,30 +656,13 @@ func directRepositoryRole(edge collaboratorEdge) (string, error) {
 	}
 	if len(orgMirrors) == 1 {
 		for role := range orgMirrors {
-			return apiRoleName(role), nil
+			return mapper.RestPermissionFromRole(role), nil
 		}
 	}
 	if len(orgMirrors) > 1 {
 		return "", errors.New("ambiguous repository role")
 	}
 	return "", errors.New("no repository permission source")
-}
-
-// apiRoleName maps a GitHub repository role name to the name the REST API accepts. The legacy
-// base roles are read and write in GraphQL, but pull and push in the REST API. Other built-in
-// roles are normalized to lowercase; custom repository role names are returned unchanged.
-func apiRoleName(roleName string) string {
-	trimmed := strings.TrimSpace(roleName)
-	switch role := strings.ToLower(trimmed); role {
-	case "read":
-		return "pull"
-	case "write":
-		return "push"
-	case "triage", "maintain", "moderate", "admin":
-		return role
-	default:
-		return trimmed
-	}
 }
 
 func (g *GitHubClientWrapper) AddRepositoryCollaborator(ctx context.Context, owner, repo, username, permission string) error {

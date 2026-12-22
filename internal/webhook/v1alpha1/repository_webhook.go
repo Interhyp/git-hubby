@@ -12,6 +12,7 @@ import (
 
 	githubv1alpha1 "github.com/Interhyp/git-hubby/api/v1alpha1"
 	"github.com/Interhyp/git-hubby/internal/ghclient"
+	"github.com/Interhyp/git-hubby/internal/mapper"
 	"github.com/google/go-github/v93/github"
 	"k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/util/validation/field"
@@ -134,10 +135,6 @@ func (v *RepositoryValidator) validateRepository(ctx context.Context, repo *gith
 		repo.Name, allErrs)
 }
 
-const defaultRepositoryRole = "read"
-
-var builtInRepositoryRoles = []string{"admin", "maintain", "moderate", "read", "triage", "write"}
-
 type repositoryRoleReference struct {
 	path *field.Path
 	role string
@@ -149,8 +146,8 @@ func validateRepositoryRoles(ctx context.Context, repo *githubv1alpha1.Repositor
 	specPath := field.NewPath("spec")
 	var customRoleReferences []repositoryRoleReference
 	for i, team := range repo.Spec.Teams {
-		role := normalizeRepositoryRole(team.Role)
-		if isBuiltInRepositoryRole(role) {
+		role := mapper.NormalizeRepositoryRole(team.Role)
+		if mapper.IsBuiltInRepositoryRole(role) {
 			continue
 		}
 		customRoleReferences = append(customRoleReferences, repositoryRoleReference{
@@ -159,8 +156,8 @@ func validateRepositoryRoles(ctx context.Context, repo *githubv1alpha1.Repositor
 		})
 	}
 	for i, collaborator := range repo.Spec.Collaborators {
-		role := normalizeRepositoryRole(collaborator.Role)
-		if isBuiltInRepositoryRole(role) {
+		role := mapper.NormalizeRepositoryRole(collaborator.Role)
+		if mapper.IsBuiltInRepositoryRole(role) {
 			continue
 		}
 		customRoleReferences = append(customRoleReferences, repositoryRoleReference{
@@ -189,7 +186,7 @@ func validateRepositoryRoles(ctx context.Context, repo *githubv1alpha1.Repositor
 	}
 
 	supportedValuesByKey := make(map[string]string)
-	for _, role := range builtInRepositoryRoles {
+	for _, role := range mapper.BuiltInRepositoryRoles {
 		supportedValuesByKey[role] = role
 	}
 	maps.Copy(supportedValuesByKey, customRoleNamesByKey)
@@ -207,19 +204,6 @@ func validateRepositoryRoles(ctx context.Context, repo *githubv1alpha1.Repositor
 		errs = append(errs, field.NotSupported(reference.path, reference.role, supportedValues))
 	}
 	return errs, nil
-}
-
-func normalizeRepositoryRole(role string) string {
-	role = strings.TrimSpace(role)
-	if role == "" {
-		return defaultRepositoryRole
-	}
-	return role
-}
-
-func isBuiltInRepositoryRole(role string) bool {
-	role = strings.ToLower(strings.TrimSpace(role))
-	return slices.Contains(builtInRepositoryRoles, role)
 }
 
 // validateInlinePresets validates team and collaborator references, inline webhooks and webhook ignores.

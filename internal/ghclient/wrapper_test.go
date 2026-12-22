@@ -107,19 +107,6 @@ var _ = Describe("GitHubClientWrapper", func() {
 		Expect(users[0].GetLogin()).To(Equal("alice"))
 	})
 
-	DescribeTable("maps GitHub repository role names to REST permission values",
-		func(roleName, expected string) {
-			Expect(apiRoleName(roleName)).To(Equal(expected))
-		},
-		Entry("read", "Read", "pull"),
-		Entry("write", "write", "push"),
-		Entry("triage", "triage", "triage"),
-		Entry("maintain", "Maintain", "maintain"),
-		Entry("moderate", "moderate", "moderate"),
-		Entry("admin", "Admin", "admin"),
-		Entry("custom role", "Custom role", "Custom role"),
-	)
-
 	It("ignores the redundant Repository source that mirrors an Organization role", func() {
 		handler = func(req *http.Request) (*http.Response, error) {
 			return graphQLTestResponse(req, http.StatusOK, `{"data":{"repository":{"collaborators":{"edges":[

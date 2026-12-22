@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/Interhyp/git-hubby/api/v1alpha1"
+	"github.com/Interhyp/git-hubby/internal/mapper"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	logPkg "sigs.k8s.io/controller-runtime/pkg/log"
 )
@@ -64,7 +65,7 @@ func (r *GitHubRepoReconciler) reconcileTeams(ctx context.Context) error {
 		}
 		slug := *team.Status.Slug
 
-		desiredPermission := restPermissionFromRole(repositoryRole(desiredTeam.Role))
+		desiredPermission := mapper.RestPermissionFromRole(mapper.NormalizeRepositoryRole(desiredTeam.Role))
 		if _, exists := existingTeamSlugs[slug]; exists {
 			currentRole, err := r.GitHub.Client.GetRepositoryTeamRoleName(ctx, r.GitHub.Resource.Owner, slug, r.GitHub.Resource.Owner, r.GitHub.Resource.Name)
 			if err != nil {
@@ -77,7 +78,7 @@ func (r *GitHubRepoReconciler) reconcileTeams(ctx context.Context) error {
 				delete(teamsToDelete, slug)
 				continue
 			}
-			currentPermission := restPermissionFromRole(currentRole)
+			currentPermission := mapper.RestPermissionFromRole(currentRole)
 			if strings.EqualFold(currentPermission, desiredPermission) {
 				delete(teamsToDelete, slug)
 				continue

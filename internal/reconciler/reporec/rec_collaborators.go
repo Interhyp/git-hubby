@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/Interhyp/git-hubby/api/v1alpha1"
+	"github.com/Interhyp/git-hubby/internal/mapper"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	logPkg "sigs.k8s.io/controller-runtime/pkg/log"
 )
@@ -83,7 +84,7 @@ func (r *GitHubRepoReconciler) reconcileCollaborators(ctx context.Context) error
 			continue
 		}
 
-		desiredPermission := restPermissionFromRole(repositoryRole(collaboratorRef.Role))
+		desiredPermission := mapper.RestPermissionFromRole(mapper.NormalizeRepositoryRole(collaboratorRef.Role))
 		currentPermission := existingCollaboratorsByName[collaboratorRef.Username]
 		if !strings.EqualFold(currentPermission, desiredPermission) {
 			_, isOrgMember := orgMembersByName[collaboratorRef.Username]
