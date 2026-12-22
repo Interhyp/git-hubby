@@ -609,13 +609,13 @@ var schemaYAML = typed.YAMLObject(`types:
     - name: status
       type:
         namedType: com.github.Interhyp.git-hubby.api.v1alpha1.RepositoryStatus
-- name: com.github.Interhyp.git-hubby.api.v1alpha1.RepositoryCollaboratorPermission
+- name: com.github.Interhyp.git-hubby.api.v1alpha1.RepositoryCollaboratorRole
   map:
     fields:
-    - name: permission
+    - name: role
       type:
         scalar: string
-      default: pull
+      default: read
     - name: username
       type:
         scalar: string
@@ -720,7 +720,7 @@ var schemaYAML = typed.YAMLObject(`types:
       type:
         list:
           elementType:
-            namedType: com.github.Interhyp.git-hubby.api.v1alpha1.RepositoryCollaboratorPermission
+            namedType: com.github.Interhyp.git-hubby.api.v1alpha1.RepositoryCollaboratorRole
           elementRelationship: associative
           keys:
           - username
@@ -794,7 +794,7 @@ var schemaYAML = typed.YAMLObject(`types:
       type:
         list:
           elementType:
-            namedType: com.github.Interhyp.git-hubby.api.v1alpha1.RepositoryTeamPermission
+            namedType: com.github.Interhyp.git-hubby.api.v1alpha1.RepositoryTeamRole
           elementRelationship: atomic
     - name: visibility
       type:
@@ -849,13 +849,13 @@ var schemaYAML = typed.YAMLObject(`types:
         map:
           elementType:
             namedType: com.github.Interhyp.git-hubby.api.v1alpha1.WebhookStatus
-- name: com.github.Interhyp.git-hubby.api.v1alpha1.RepositoryTeamPermission
+- name: com.github.Interhyp.git-hubby.api.v1alpha1.RepositoryTeamRole
   map:
     fields:
-    - name: permission
+    - name: role
       type:
         scalar: string
-      default: pull
+      default: read
     - name: teamRef
       type:
         namedType: com.github.Interhyp.git-hubby.api.v1alpha1.TeamRef

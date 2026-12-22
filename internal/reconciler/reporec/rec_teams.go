@@ -4,13 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/Interhyp/git-hubby/api/v1alpha1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	logPkg "sigs.k8s.io/controller-runtime/pkg/log"
 )
-
-const defaultRepositoryTeamPermission = "pull"
 
 func (r *GitHubRepoReconciler) reconcileTeams(ctx context.Context) error {
 	log := logPkg.FromContext(ctx)
@@ -63,8 +62,9 @@ func (r *GitHubRepoReconciler) reconcileTeams(ctx context.Context) error {
 		}
 		slug := *team.Status.Slug
 
-		desiredPermission := repositoryTeamPermission(desiredTeam)
-		if currentPermission, exists := existingPermissionsBySlug[slug]; exists && currentPermission == desiredPermission {
+		desiredPermission := restPermissionFromRole(repositoryRole(desiredTeam.Role))
+		currentPermission, exists := existingPermissionsBySlug[slug]
+		if exists && strings.EqualFold(currentPermission, desiredPermission) {
 			delete(teamsToDelete, slug)
 			continue
 		}
@@ -100,11 +100,4 @@ func teamReferencesOrganization(team v1alpha1.Team, orgRef v1alpha1.Organization
 		}
 	}
 	return false
-}
-
-func repositoryTeamPermission(team v1alpha1.RepositoryTeamPermission) string {
-	if team.Permission == "" {
-		return defaultRepositoryTeamPermission
-	}
-	return team.Permission
 }

@@ -17,40 +17,44 @@ limitations under the License.
 
 package v1alpha1
 
-// RepositoryTeamPermissionApplyConfiguration represents a declarative configuration of the RepositoryTeamPermission type for use
+// RepositoryTeamRoleApplyConfiguration represents a declarative configuration of the RepositoryTeamRole type for use
 // with apply.
 //
-// RepositoryTeamPermission defines repository-level access for a GitHub team.
-type RepositoryTeamPermissionApplyConfiguration struct {
+// RepositoryTeamRole defines repository-level access for a GitHub team.
+type RepositoryTeamRoleApplyConfiguration struct {
 	// TeamRef references the Team CRD that should be granted access to this repository.
 	TeamRef *TeamRefApplyConfiguration `json:"teamRef,omitempty"`
-	// Permission is the access level granted to the team for this repository.
-	// - "pull": Read-only access
+	// Role is the GitHub repository role granted to the team for this repository.
+	// - "read": Read-only access
 	// - "triage": Manage issues and pull requests without write access
-	// - "push": Read and write access
+	// - "write": Read and write access
 	// - "maintain": Manage repository settings except sensitive/destructive actions
+	// - "moderate": Moderate and edit issues and manage pull requests without write access
 	// - "admin": Full repository administrative access
-	Permission *string `json:"permission,omitempty"`
+	// - custom role name: A custom repository role defined by the organization
+	// The built-in read and write roles are mapped to the legacy pull and push permissions
+	// expected by the GitHub REST API.
+	Role *string `json:"role,omitempty"`
 }
 
-// RepositoryTeamPermissionApplyConfiguration constructs a declarative configuration of the RepositoryTeamPermission type for use with
+// RepositoryTeamRoleApplyConfiguration constructs a declarative configuration of the RepositoryTeamRole type for use with
 // apply.
-func RepositoryTeamPermission() *RepositoryTeamPermissionApplyConfiguration {
-	return &RepositoryTeamPermissionApplyConfiguration{}
+func RepositoryTeamRole() *RepositoryTeamRoleApplyConfiguration {
+	return &RepositoryTeamRoleApplyConfiguration{}
 }
 
 // WithTeamRef sets the TeamRef field in the declarative configuration to the given value
 // and returns the receiver, so that objects can be built by chaining "With" function invocations.
 // If called multiple times, the TeamRef field is set to the value of the last call.
-func (b *RepositoryTeamPermissionApplyConfiguration) WithTeamRef(value *TeamRefApplyConfiguration) *RepositoryTeamPermissionApplyConfiguration {
+func (b *RepositoryTeamRoleApplyConfiguration) WithTeamRef(value *TeamRefApplyConfiguration) *RepositoryTeamRoleApplyConfiguration {
 	b.TeamRef = value
 	return b
 }
 
-// WithPermission sets the Permission field in the declarative configuration to the given value
+// WithRole sets the Role field in the declarative configuration to the given value
 // and returns the receiver, so that objects can be built by chaining "With" function invocations.
-// If called multiple times, the Permission field is set to the value of the last call.
-func (b *RepositoryTeamPermissionApplyConfiguration) WithPermission(value string) *RepositoryTeamPermissionApplyConfiguration {
-	b.Permission = &value
+// If called multiple times, the Role field is set to the value of the last call.
+func (b *RepositoryTeamRoleApplyConfiguration) WithRole(value string) *RepositoryTeamRoleApplyConfiguration {
+	b.Role = &value
 	return b
 }

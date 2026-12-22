@@ -347,7 +347,7 @@ var _ = Describe("Repository Webhook", func() {
 
 	Context("When validating inline webhooks and webhook ignores", func() {
 		It("Should reject duplicate team references", func() {
-			obj.Spec.Teams = []githubv1alpha1.RepositoryTeamPermission{
+			obj.Spec.Teams = []githubv1alpha1.RepositoryTeamRole{
 				{TeamRef: githubv1alpha1.TeamRef{Name: "platform-engineers"}},
 				{TeamRef: githubv1alpha1.TeamRef{Name: "platform-engineers"}},
 			}

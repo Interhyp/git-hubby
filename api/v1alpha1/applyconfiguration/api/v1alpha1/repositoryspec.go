@@ -104,19 +104,19 @@ type RepositorySpecApplyConfiguration struct {
 	AvailableActionsRunnerGroups []string `json:"availableActionsRunnerGroups,omitempty"`
 	// OrganizationRef references the Organization CRD this repository belongs to.
 	OrganizationRef *OrganizationRefApplyConfiguration `json:"organizationRef,omitempty"`
-	// Teams defines team permissions for this repository.
-	// Each entry references an existing Team CRD via TeamRef and assigns it a specific permission level.
+	// Teams defines team roles for this repository.
+	// Each entry references an existing Team CRD via TeamRef and assigns it a specific repository role.
 	// Teams not present in this list will have their explicit repository access removed.
 	// See: https://docs.github.com/en/rest/teams/teams#add-or-update-team-repository-permissions
-	Teams []RepositoryTeamPermissionApplyConfiguration `json:"teams,omitempty"`
-	// Collaborators defines direct repository member (collaborator) permissions.
-	// Each entry assigns a GitHub user a specific permission level.
+	Teams []RepositoryTeamRoleApplyConfiguration `json:"teams,omitempty"`
+	// Collaborators defines direct repository member (collaborator) roles.
+	// Each entry assigns a GitHub user a specific repository role.
 	// Collaborators not present in this list will have their explicit repository access removed.
 	// Organization members are always reconciled. External collaborators are reconciled only when the
 	// referenced Organization has spec.allowExternalCollaborators set to true; otherwise additions and
-	// permission changes are skipped to avoid triggering an invitation workflow.
+	// role changes are skipped to avoid triggering an invitation workflow.
 	// See: https://docs.github.com/en/rest/collaborators/collaborators#add-a-repository-collaborator
-	Collaborators []RepositoryCollaboratorPermissionApplyConfiguration `json:"collaborators,omitempty"`
+	Collaborators []RepositoryCollaboratorRoleApplyConfiguration `json:"collaborators,omitempty"`
 	// RulesetPresetList references RulesetPreset CRDs to apply to this repository.
 	// These define branch protection rules, required status checks, and other policies.
 	// See: https://docs.github.com/en/rest/repos/rules
@@ -349,7 +349,7 @@ func (b *RepositorySpecApplyConfiguration) WithOrganizationRef(value *Organizati
 // WithTeams adds the given value to the Teams field in the declarative configuration
 // and returns the receiver, so that objects can be build by chaining "With" function invocations.
 // If called multiple times, values provided by each call will be appended to the Teams field.
-func (b *RepositorySpecApplyConfiguration) WithTeams(values ...*RepositoryTeamPermissionApplyConfiguration) *RepositorySpecApplyConfiguration {
+func (b *RepositorySpecApplyConfiguration) WithTeams(values ...*RepositoryTeamRoleApplyConfiguration) *RepositorySpecApplyConfiguration {
 	for i := range values {
 		if values[i] == nil {
 			panic("nil value passed to WithTeams")
@@ -362,7 +362,7 @@ func (b *RepositorySpecApplyConfiguration) WithTeams(values ...*RepositoryTeamPe
 // WithCollaborators adds the given value to the Collaborators field in the declarative configuration
 // and returns the receiver, so that objects can be build by chaining "With" function invocations.
 // If called multiple times, values provided by each call will be appended to the Collaborators field.
-func (b *RepositorySpecApplyConfiguration) WithCollaborators(values ...*RepositoryCollaboratorPermissionApplyConfiguration) *RepositorySpecApplyConfiguration {
+func (b *RepositorySpecApplyConfiguration) WithCollaborators(values ...*RepositoryCollaboratorRoleApplyConfiguration) *RepositorySpecApplyConfiguration {
 	for i := range values {
 		if values[i] == nil {
 			panic("nil value passed to WithCollaborators")

@@ -179,22 +179,22 @@ type RepositorySpec struct {
 	// +kubebuilder:validation:Required
 	OrganizationRef OrganizationRef `json:"organizationRef,omitempty"`
 
-	// Teams defines team permissions for this repository.
-	// Each entry references an existing Team CRD via TeamRef and assigns it a specific permission level.
+	// Teams defines team roles for this repository.
+	// Each entry references an existing Team CRD via TeamRef and assigns it a specific repository role.
 	// Teams not present in this list will have their explicit repository access removed.
 	// See: https://docs.github.com/en/rest/teams/teams#add-or-update-team-repository-permissions
-	Teams []RepositoryTeamPermission `json:"teams,omitempty"`
+	Teams []RepositoryTeamRole `json:"teams,omitempty"`
 
-	// Collaborators defines direct repository member (collaborator) permissions.
-	// Each entry assigns a GitHub user a specific permission level.
+	// Collaborators defines direct repository member (collaborator) roles.
+	// Each entry assigns a GitHub user a specific repository role.
 	// Collaborators not present in this list will have their explicit repository access removed.
 	// Organization members are always reconciled. External collaborators are reconciled only when the
 	// referenced Organization has spec.allowExternalCollaborators set to true; otherwise additions and
-	// permission changes are skipped to avoid triggering an invitation workflow.
+	// role changes are skipped to avoid triggering an invitation workflow.
 	// See: https://docs.github.com/en/rest/collaborators/collaborators#add-a-repository-collaborator
 	// +listType=map
 	// +listMapKey=username
-	Collaborators []RepositoryCollaboratorPermission `json:"collaborators,omitempty"`
+	Collaborators []RepositoryCollaboratorRole `json:"collaborators,omitempty"`
 
 	// RulesetPresetList references RulesetPreset CRDs to apply to this repository.
 	// These define branch protection rules, required status checks, and other policies.
@@ -283,25 +283,28 @@ type CodeSecurityConfigurationRef struct {
 	Name string `json:"name"`
 }
 
-// RepositoryTeamPermission defines repository-level access for a GitHub team.
-type RepositoryTeamPermission struct {
+// RepositoryTeamRole defines repository-level access for a GitHub team.
+type RepositoryTeamRole struct {
 	// TeamRef references the Team CRD that should be granted access to this repository.
 	// +kubebuilder:validation:Required
 	TeamRef TeamRef `json:"teamRef"`
 
-	// Permission is the access level granted to the team for this repository.
-	// - "pull": Read-only access
+	// Role is the GitHub repository role granted to the team for this repository.
+	// - "read": Read-only access
 	// - "triage": Manage issues and pull requests without write access
-	// - "push": Read and write access
+	// - "write": Read and write access
 	// - "maintain": Manage repository settings except sensitive/destructive actions
+	// - "moderate": Moderate and edit issues and manage pull requests without write access
 	// - "admin": Full repository administrative access
-	// +kubebuilder:validation:Enum=pull;triage;push;maintain;admin
-	// +kubebuilder:default=pull
-	Permission string `json:"permission,omitempty"`
+	// - custom role name: A custom repository role defined by the organization
+	// The built-in read and write roles are mapped to the legacy pull and push permissions
+	// expected by the GitHub REST API.
+	// +kubebuilder:default=read
+	Role string `json:"role,omitempty"`
 }
 
-// RepositoryCollaboratorPermission defines repository-level access for a GitHub user.
-type RepositoryCollaboratorPermission struct {
+// RepositoryCollaboratorRole defines repository-level access for a GitHub user.
+type RepositoryCollaboratorRole struct {
 	// Username is the GitHub username of the member.
 	// Supports standard GitHub usernames and Enterprise Managed Users-style
 	// usernames with an underscore suffix (for example: "name-surname_org").
@@ -311,15 +314,18 @@ type RepositoryCollaboratorPermission struct {
 	// +kubebuilder:validation:Required
 	Username string `json:"username"`
 
-	// Permission is the access level granted to the member for this repository.
-	// - "pull": Read-only access
+	// Role is the GitHub repository role granted to the member for this repository.
+	// - "read": Read-only access
 	// - "triage": Manage issues and pull requests without write access
-	// - "push": Read and write access
+	// - "write": Read and write access
 	// - "maintain": Manage repository settings except sensitive/destructive actions
+	// - "moderate": Moderate and edit issues and manage pull requests without write access
 	// - "admin": Full repository administrative access
-	// +kubebuilder:validation:Enum=pull;triage;push;maintain;admin
-	// +kubebuilder:default=pull
-	Permission string `json:"permission,omitempty"`
+	// - custom role name: A custom repository role defined by the organization
+	// The built-in read and write roles are mapped to the legacy pull and push permissions
+	// expected by the GitHub REST API.
+	// +kubebuilder:default=read
+	Role string `json:"role,omitempty"`
 }
 
 // MergeStrategy defines an allowed merge strategy for pull requests.

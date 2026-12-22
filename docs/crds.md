@@ -764,11 +764,11 @@ _Appears in:_
 | `status` _[RepositoryStatus](#repositorystatus)_ | status defines the observed state of Repository |  | Optional: \{\} <br /> |
 
 
-#### RepositoryCollaboratorPermission
+#### RepositoryCollaboratorRole
 
 
 
-RepositoryCollaboratorPermission defines repository-level access for a GitHub user.
+RepositoryCollaboratorRole defines repository-level access for a GitHub user.
 
 
 
@@ -778,7 +778,7 @@ _Appears in:_
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
 | `username` _string_ | Username is the GitHub username of the member.<br />Supports standard GitHub usernames and Enterprise Managed Users-style<br />usernames with an underscore suffix (for example: "name-surname_org"). |  | MaxLength: 39 <br />MinLength: 1 <br />Pattern: `^[a-zA-Z0-9](?:-?[a-zA-Z0-9])*(?:_[a-zA-Z0-9](?:-?[a-zA-Z0-9])*)?$` <br />Required: \{\} <br /> |
-| `permission` _string_ | Permission is the access level granted to the member for this repository.<br />- "pull": Read-only access<br />- "triage": Manage issues and pull requests without write access<br />- "push": Read and write access<br />- "maintain": Manage repository settings except sensitive/destructive actions<br />- "admin": Full repository administrative access | pull | Enum: [pull triage push maintain admin] <br /> |
+| `role` _string_ | Role is the GitHub repository role granted to the member for this repository.<br />- "read": Read-only access<br />- "triage": Manage issues and pull requests without write access<br />- "write": Read and write access<br />- "maintain": Manage repository settings except sensitive/destructive actions<br />- "moderate": Moderate and edit issues and manage pull requests without write access<br />- "admin": Full repository administrative access<br />- custom role name: A custom repository role defined by the organization<br />The built-in read and write roles are mapped to the legacy pull and push permissions<br />expected by the GitHub REST API. | read |  |
 
 
 #### RepositoryList
@@ -896,8 +896,8 @@ _Appears in:_
 | `accessLevelForExternalWorkflows` _string_ | AccessLevelForExternalWorkflows controls access to workflows outside the repository.<br />- "none": Only workflows in this repository can access actions and reusable workflows<br />- "user": Workflows in user-owned private repositories can access them<br />- "organization": Workflows across the organization can access them<br />- "enterprise": Workflows across the enterprise can access them<br />See: https://docs.github.com/en/rest/actions/permissions | none | Enum: [none user organization enterprise] <br /> |
 | `availableActionsRunnerGroups` _string array_ | AvailableActionsRunnerGroups lists runner group names that this repository can use.<br />This is only relevant when the organization's runner groups have "selected" visibility.<br />See: https://docs.github.com/en/rest/actions/self-hosted-runner-groups |  |  |
 | `organizationRef` _[OrganizationRef](#organizationref)_ | OrganizationRef references the Organization CRD this repository belongs to. |  | Required: \{\} <br /> |
-| `teams` _[RepositoryTeamPermission](#repositoryteampermission) array_ | Teams defines team permissions for this repository.<br />Each entry references an existing Team CRD via TeamRef and assigns it a specific permission level.<br />Teams not present in this list will have their explicit repository access removed.<br />See: https://docs.github.com/en/rest/teams/teams#add-or-update-team-repository-permissions |  |  |
-| `collaborators` _[RepositoryCollaboratorPermission](#repositorycollaboratorpermission) array_ | Collaborators defines direct repository member (collaborator) permissions.<br />Each entry assigns a GitHub user a specific permission level.<br />Collaborators not present in this list will have their explicit repository access removed.<br />Organization members are always reconciled. External collaborators are reconciled only when the<br />referenced Organization has spec.allowExternalCollaborators set to true; otherwise additions and<br />permission changes are skipped to avoid triggering an invitation workflow.<br />See: https://docs.github.com/en/rest/collaborators/collaborators#add-a-repository-collaborator |  |  |
+| `teams` _[RepositoryTeamRole](#repositoryteamrole) array_ | Teams defines team roles for this repository.<br />Each entry references an existing Team CRD via TeamRef and assigns it a specific repository role.<br />Teams not present in this list will have their explicit repository access removed.<br />See: https://docs.github.com/en/rest/teams/teams#add-or-update-team-repository-permissions |  |  |
+| `collaborators` _[RepositoryCollaboratorRole](#repositorycollaboratorrole) array_ | Collaborators defines direct repository member (collaborator) roles.<br />Each entry assigns a GitHub user a specific repository role.<br />Collaborators not present in this list will have their explicit repository access removed.<br />Organization members are always reconciled. External collaborators are reconciled only when the<br />referenced Organization has spec.allowExternalCollaborators set to true; otherwise additions and<br />role changes are skipped to avoid triggering an invitation workflow.<br />See: https://docs.github.com/en/rest/collaborators/collaborators#add-a-repository-collaborator |  |  |
 | `rulesetPresets` _[LocalObjectReference](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.34/#localobjectreference-v1-core) array_ | RulesetPresetList references RulesetPreset CRDs to apply to this repository.<br />These define branch protection rules, required status checks, and other policies.<br />See: https://docs.github.com/en/rest/repos/rules |  |  |
 | `rulesets` _[RulesetSpec](#rulesetspec) array_ | Rulesets defines repository rulesets inline, without the need for a separate RulesetPreset CRD.<br />Inline rulesets support exactly the same fields as a RulesetPreset.<br />The operator reconciles the union of inline rulesets and the rulesets referenced via RulesetPresetList.<br />If an inline ruleset and a referenced RulesetPreset (or two referenced RulesetPresets) share the same name,<br />identical definitions are applied once (a warning is logged), while differing definitions are treated as a<br />conflict: no rulesets are changed on GitHub and the RulesetsSynced condition is set to False.<br />At most 10 inline rulesets are allowed; larger or shared sets of rules belong in RulesetPresets.<br />The target 'repository' is only supported at organization level; inline rulesets with target 'repository'<br />are filtered out (i.e. are not checked nor applied), the same as for RulesetPresets. |  | MaxItems: 10 <br />Optional: \{\} <br /> |
 | `webhookPresets` _[LocalObjectReference](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.34/#localobjectreference-v1-core) array_ | WebhookPresetList references WebhookPreset CRDs to create webhooks for this repository.<br />Webhooks send HTTP POST payloads to external services when specific events occur.<br />See: https://docs.github.com/en/rest/webhooks/repos |  |  |
@@ -929,11 +929,11 @@ _Appears in:_
 | `observedSubResourceGenerations` _object (keys:string, values:integer)_ | ObservedSubResourceGenerations is a map of sub-resource names to their observed generations.<br />Keys are in the format "<kind>/<namespace/<name>".<br />SubResources are kubernetes resources that are referenced by this Repository and are not managed<br />by their own controllers like WebhookPresets, RuleSetPresets and the attached CodeSecurityConfiguration<br />The map is atomic, so that a status apply replaces it entirely: keys of sub-resources that are no longer<br />referenced are removed instead of being kept by Server-Side Apply's per-key merge (stale keys made the<br />resource skip startup spreading on every restart). |  |  |
 
 
-#### RepositoryTeamPermission
+#### RepositoryTeamRole
 
 
 
-RepositoryTeamPermission defines repository-level access for a GitHub team.
+RepositoryTeamRole defines repository-level access for a GitHub team.
 
 
 
@@ -943,7 +943,7 @@ _Appears in:_
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
 | `teamRef` _[TeamRef](#teamref)_ | TeamRef references the Team CRD that should be granted access to this repository. |  | Required: \{\} <br /> |
-| `permission` _string_ | Permission is the access level granted to the team for this repository.<br />- "pull": Read-only access<br />- "triage": Manage issues and pull requests without write access<br />- "push": Read and write access<br />- "maintain": Manage repository settings except sensitive/destructive actions<br />- "admin": Full repository administrative access | pull | Enum: [pull triage push maintain admin] <br /> |
+| `role` _string_ | Role is the GitHub repository role granted to the team for this repository.<br />- "read": Read-only access<br />- "triage": Manage issues and pull requests without write access<br />- "write": Read and write access<br />- "maintain": Manage repository settings except sensitive/destructive actions<br />- "moderate": Moderate and edit issues and manage pull requests without write access<br />- "admin": Full repository administrative access<br />- custom role name: A custom repository role defined by the organization<br />The built-in read and write roles are mapped to the legacy pull and push permissions<br />expected by the GitHub REST API. | read |  |
 
 
 #### RequiredPullRequestReviewer
@@ -1319,7 +1319,7 @@ TeamRef is a reference to a Team CRD.
 
 
 _Appears in:_
-- [RepositoryTeamPermission](#repositoryteampermission)
+- [RepositoryTeamRole](#repositoryteamrole)
 
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |

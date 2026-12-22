@@ -177,20 +177,13 @@
           "type": "array"
         },
         "collaborators": {
-          "description": "Collaborators defines direct repository member (collaborator) permissions.\nEach entry assigns a GitHub user a specific permission level.\nCollaborators not present in this list will have their explicit repository access removed.\nOrganization members are always reconciled. External collaborators are reconciled only when the\nreferenced Organization has spec.allowExternalCollaborators set to true; otherwise additions and\npermission changes are skipped to avoid triggering an invitation workflow.\nSee: https://docs.github.com/en/rest/collaborators/collaborators#add-a-repository-collaborator",
+          "description": "Collaborators defines direct repository member (collaborator) roles.\nEach entry assigns a GitHub user a specific repository role.\nCollaborators not present in this list will have their explicit repository access removed.\nOrganization members are always reconciled. External collaborators are reconciled only when the\nreferenced Organization has spec.allowExternalCollaborators set to true; otherwise additions and\nrole changes are skipped to avoid triggering an invitation workflow.\nSee: https://docs.github.com/en/rest/collaborators/collaborators#add-a-repository-collaborator",
           "items": {
-            "description": "RepositoryCollaboratorPermission defines repository-level access for a GitHub user.",
+            "description": "RepositoryCollaboratorRole defines repository-level access for a GitHub user.",
             "properties": {
-              "permission": {
-                "default": "pull",
-                "description": "Permission is the access level granted to the member for this repository.\n- \"pull\": Read-only access\n- \"triage\": Manage issues and pull requests without write access\n- \"push\": Read and write access\n- \"maintain\": Manage repository settings except sensitive/destructive actions\n- \"admin\": Full repository administrative access",
-                "enum": [
-                  "pull",
-                  "triage",
-                  "push",
-                  "maintain",
-                  "admin"
-                ],
+              "role": {
+                "default": "read",
+                "description": "Role is the GitHub repository role granted to the member for this repository.\n- \"read\": Read-only access\n- \"triage\": Manage issues and pull requests without write access\n- \"write\": Read and write access\n- \"maintain\": Manage repository settings except sensitive/destructive actions\n- \"moderate\": Moderate and edit issues and manage pull requests without write access\n- \"admin\": Full repository administrative access\n- custom role name: A custom repository role defined by the organization\nThe built-in read and write roles are mapped to the legacy pull and push permissions\nexpected by the GitHub REST API.",
                 "type": "string"
               },
               "username": {
@@ -1064,20 +1057,13 @@
           ]
         },
         "teams": {
-          "description": "Teams defines team permissions for this repository.\nEach entry references an existing Team CRD via TeamRef and assigns it a specific permission level.\nTeams not present in this list will have their explicit repository access removed.\nSee: https://docs.github.com/en/rest/teams/teams#add-or-update-team-repository-permissions",
+          "description": "Teams defines team roles for this repository.\nEach entry references an existing Team CRD via TeamRef and assigns it a specific repository role.\nTeams not present in this list will have their explicit repository access removed.\nSee: https://docs.github.com/en/rest/teams/teams#add-or-update-team-repository-permissions",
           "items": {
-            "description": "RepositoryTeamPermission defines repository-level access for a GitHub team.",
+            "description": "RepositoryTeamRole defines repository-level access for a GitHub team.",
             "properties": {
-              "permission": {
-                "default": "pull",
-                "description": "Permission is the access level granted to the team for this repository.\n- \"pull\": Read-only access\n- \"triage\": Manage issues and pull requests without write access\n- \"push\": Read and write access\n- \"maintain\": Manage repository settings except sensitive/destructive actions\n- \"admin\": Full repository administrative access",
-                "enum": [
-                  "pull",
-                  "triage",
-                  "push",
-                  "maintain",
-                  "admin"
-                ],
+              "role": {
+                "default": "read",
+                "description": "Role is the GitHub repository role granted to the team for this repository.\n- \"read\": Read-only access\n- \"triage\": Manage issues and pull requests without write access\n- \"write\": Read and write access\n- \"maintain\": Manage repository settings except sensitive/destructive actions\n- \"moderate\": Moderate and edit issues and manage pull requests without write access\n- \"admin\": Full repository administrative access\n- custom role name: A custom repository role defined by the organization\nThe built-in read and write roles are mapped to the legacy pull and push permissions\nexpected by the GitHub REST API.",
                 "type": "string"
               },
               "teamRef": {

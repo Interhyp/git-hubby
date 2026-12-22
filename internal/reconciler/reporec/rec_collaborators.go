@@ -10,8 +10,6 @@ import (
 	logPkg "sigs.k8s.io/controller-runtime/pkg/log"
 )
 
-const defaultRepositoryCollaboratorPermission = "pull"
-
 func (r *GitHubRepoReconciler) reconcileCollaborators(ctx context.Context) error {
 	log := logPkg.FromContext(ctx)
 
@@ -72,11 +70,11 @@ func (r *GitHubRepoReconciler) reconcileCollaborators(ctx context.Context) error
 		collaboratorRef.Username += memberSuffix
 		collaboratorRef.Username = strings.ToLower(collaboratorRef.Username)
 		log := log.WithValues("collaborator", collaboratorRef.Username)
-		log.V(1).Info("Processing collaborator", "permission", collaboratorRef.Permission)
+		log.V(1).Info("Processing collaborator", "role", collaboratorRef.Role)
 
-		desiredPermission := repositoryCollaboratorPermission(collaboratorRef)
+		desiredPermission := restPermissionFromRole(repositoryRole(collaboratorRef.Role))
 		currentPermission := existingCollaboratorsByName[collaboratorRef.Username]
-		if currentPermission != desiredPermission {
+		if !strings.EqualFold(currentPermission, desiredPermission) {
 			_, isOrgMember := orgMembersByName[collaboratorRef.Username]
 			if !org.AllowsExternalCollaborators() && !isOrgMember {
 				log.Info("WARNING: Skipping external collaborator because adding them would trigger an invitation workflow", "username", collaboratorRef.Username)
@@ -100,11 +98,4 @@ func (r *GitHubRepoReconciler) reconcileCollaborators(ctx context.Context) error
 
 	log.V(1).Info("Successfully reconciled repository collaborators on GitHub")
 	return nil
-}
-
-func repositoryCollaboratorPermission(collaborator v1alpha1.RepositoryCollaboratorPermission) string {
-	if collaborator.Permission == "" {
-		return defaultRepositoryCollaboratorPermission
-	}
-	return collaborator.Permission
 }

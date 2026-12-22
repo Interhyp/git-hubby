@@ -61,26 +61,26 @@ spec:
   allowForking: false
   webCommitSignoffRequired: true
 
-  # --- Team Permissions ---
+  # --- Team Roles ---
   teams:
     - teamRef:
         name: checkout-team
-      permission: push
+      role: write
     - teamRef:
         name: platform-team
-      permission: admin
+      role: admin
     - teamRef:
         name: security-team
-      permission: triage
+      role: triage
 
-  # --- Collaborator Permissions ---
+  # --- Collaborator Roles ---
   collaborators:
     - username: alice
-      permission: push
+      role: write
     - username: bob
-      permission: admin
+      role: admin
     - username: charlie
-      permission: triage
+      role: triage
 
   # --- Webhooks ---
   webhookPresets:
@@ -152,38 +152,46 @@ customProperties:
       - gdpr
 ```
 
-### Collaborator Permissions
+### Collaborator Roles
 
-Assign GitHub collaborators with specific access levels:
+Assign GitHub collaborators a repository role:
 
-| Permission | Capabilities |
-|------------|-------------|
-| `pull` | Clone, view code and issues |
+| Role | Capabilities |
+|------|-------------|
+| `read` | Clone, view code and issues |
 | `triage` | + Manage issues and PRs (no code changes) |
-| `push` | + Push code, create branches |
+| `moderate` | + Moderate and edit issues and manage pull requests (no code changes) |
+| `write` | + Push code, create branches |
 | `maintain` | + Manage settings (except sensitive) |
 | `admin` | Full access including settings and secrets |
+| Custom repository role | Any custom repository role defined by the organization |
+
+The `role` field accepts a built-in repository role name (`read`, `triage`, `moderate`, `write`, `maintain`, `admin`) or a custom repository role name defined by the organization. The built-in `read` and `write` roles are mapped to the legacy `pull` and `push` permissions expected by the GitHub REST API. If omitted, it defaults to `read`.
 
 Collaborators who belong to the Organization are always reconciled.
 External collaborators are reconciled according to the `Organization.spec.allowExternalCollaborators` setting:
   * If set to `true`, external collaborators will also be reconciled.
-  * If set to `false`, requested adds or permission changes are skipped with an info-level `WARNING` log to avoid triggering GitHub's invitation workflow. An existing external collaborator who remains in the `collaborators` list is not removed just because this setting is `false`.
+  * If set to `false`, requested additions or role changes are skipped with an info-level `WARNING` log to avoid triggering GitHub's invitation workflow. An existing external collaborator who remains in the `collaborators` list is not removed just because this setting is `false`.
 
 When `collaborators` is explicitly specified, any existing collaborator omitted from that list—including external collaborators—is removed as normal. If `collaborators` is omitted (`nil`), collaborator reconciliation is skipped and existing assignments are left unchanged.
 
-### Team Permissions
+### Team Roles
 
-Assign GitHub teams with specific access levels:
+Assign GitHub teams a repository role:
 
-| Permission | Capabilities |
-|------------|-------------|
-| `pull` | Clone, view code and issues |
+| Role | Capabilities |
+|------|-------------|
+| `read` | Clone, view code and issues |
 | `triage` | + Manage issues and PRs (no code changes) |
-| `push` | + Push code, create branches |
+| `moderate` | + Moderate and edit issues and manage pull requests (no code changes) |
+| `write` | + Push code, create branches |
 | `maintain` | + Manage settings (except sensitive) |
 | `admin` | Full access including settings and secrets |
+| Custom repository role | Any custom repository role defined by the organization |
 
-If a referenced Team cannot be fetched, existing team assignments are not removed during that reconciliation. Other referenced teams can still have their permissions applied.
+The `role` field accepts the same built-in and custom repository role names as collaborator roles and defaults to `read`.
+
+If a referenced Team cannot be fetched, existing team assignments are not removed during that reconciliation. Other referenced teams can still have their roles applied.
 
 ### Webhooks
 

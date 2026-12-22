@@ -25,7 +25,7 @@ var _ = Describe("ReconcileTeams", func() {
 		scheme     *runtime.Scheme
 		repo       *v1alpha1.Repository
 
-		desiredTeams    []v1alpha1.RepositoryTeamPermission
+		desiredTeams    []v1alpha1.RepositoryTeamRole
 		teamResources   []*v1alpha1.Team
 		repositoryTeams []*github.Team
 
@@ -48,7 +48,7 @@ var _ = Describe("ReconcileTeams", func() {
 		schemeErr := v1alpha1.AddToScheme(scheme)
 		Expect(schemeErr).NotTo(HaveOccurred())
 
-		desiredTeams = []v1alpha1.RepositoryTeamPermission{}
+		desiredTeams = []v1alpha1.RepositoryTeamRole{}
 		teamResources = []*v1alpha1.Team{
 			{
 				Name: "platform-team", Namespace: "default",
@@ -131,11 +131,11 @@ var _ = Describe("ReconcileTeams", func() {
 		err = rec.reconcileTeams(ctx)
 	})
 
-	Context("when desired state matches existing repository team permissions", func() {
+	Context("when desired state matches existing repository team roles", func() {
 		BeforeEach(func() {
-			desiredTeams = []v1alpha1.RepositoryTeamPermission{{
-				TeamRef:    v1alpha1.TeamRef{Name: "platform-team"},
-				Permission: "push",
+			desiredTeams = []v1alpha1.RepositoryTeamRole{{
+				TeamRef: v1alpha1.TeamRef{Name: "platform-team"},
+				Role:    "write",
 			}}
 			repositoryTeams = []*github.Team{{
 				Slug:       new("platform-team"),
@@ -152,13 +152,13 @@ var _ = Describe("ReconcileTeams", func() {
 
 	Context("when repository team is missing", func() {
 		BeforeEach(func() {
-			desiredTeams = []v1alpha1.RepositoryTeamPermission{{
-				TeamRef:    v1alpha1.TeamRef{Name: "platform-team"},
-				Permission: "maintain",
+			desiredTeams = []v1alpha1.RepositoryTeamRole{{
+				TeamRef: v1alpha1.TeamRef{Name: "platform-team"},
+				Role:    "maintain",
 			}}
 		})
 
-		It("should add team permission", func() {
+		It("should add team role", func() {
 			Expect(err).NotTo(HaveOccurred())
 			Expect(addCalls).To(HaveLen(1))
 			Expect(addCalls[0].Slug).To(Equal("platform-team"))
@@ -167,11 +167,11 @@ var _ = Describe("ReconcileTeams", func() {
 		})
 	})
 
-	Context("when permission differs", func() {
+	Context("when role differs", func() {
 		BeforeEach(func() {
-			desiredTeams = []v1alpha1.RepositoryTeamPermission{{
-				TeamRef:    v1alpha1.TeamRef{Name: "platform-team"},
-				Permission: "admin",
+			desiredTeams = []v1alpha1.RepositoryTeamRole{{
+				TeamRef: v1alpha1.TeamRef{Name: "platform-team"},
+				Role:    "admin",
 			}}
 			repositoryTeams = []*github.Team{{
 				Slug:       new("platform-team"),
@@ -179,7 +179,7 @@ var _ = Describe("ReconcileTeams", func() {
 			}}
 		})
 
-		It("should update team permission", func() {
+		It("should update team role", func() {
 			Expect(err).NotTo(HaveOccurred())
 			Expect(addCalls).To(HaveLen(1))
 			Expect(addCalls[0].Permission).To(Equal("admin"))
@@ -187,25 +187,93 @@ var _ = Describe("ReconcileTeams", func() {
 		})
 	})
 
-	Context("when team has empty permission in spec", func() {
+	Context("when team has empty role in spec", func() {
 		BeforeEach(func() {
-			desiredTeams = []v1alpha1.RepositoryTeamPermission{{
+			desiredTeams = []v1alpha1.RepositoryTeamRole{{
 				TeamRef: v1alpha1.TeamRef{Name: "platform-team"},
 			}}
 		})
 
-		It("should default permission to pull", func() {
+		It("should default to the read role mapped to pull", func() {
 			Expect(err).NotTo(HaveOccurred())
 			Expect(addCalls).To(HaveLen(1))
 			Expect(addCalls[0].Permission).To(Equal("pull"))
 		})
 	})
 
+	Context("when a role name is specified", func() {
+		BeforeEach(func() {
+			desiredTeams = []v1alpha1.RepositoryTeamRole{{
+				TeamRef: v1alpha1.TeamRef{Name: "platform-team"},
+				Role:    "write",
+			}}
+		})
+
+		It("should map the write role to the legacy push permission", func() {
+			Expect(err).NotTo(HaveOccurred())
+			Expect(addCalls).To(HaveLen(1))
+			Expect(addCalls[0].Permission).To(Equal("push"))
+		})
+	})
+
+	Context("when a role name matches the legacy permission returned by GitHub", func() {
+		BeforeEach(func() {
+			desiredTeams = []v1alpha1.RepositoryTeamRole{{
+				TeamRef: v1alpha1.TeamRef{Name: "platform-team"},
+				Role:    "read",
+			}}
+			repositoryTeams = []*github.Team{{
+				Slug:       new("platform-team"),
+				Permission: new("pull"),
+			}}
+		})
+
+		It("should not update the team role", func() {
+			Expect(err).NotTo(HaveOccurred())
+			Expect(addCalls).To(BeEmpty())
+			Expect(removeCalls).To(BeEmpty())
+		})
+	})
+
+	Context("when a custom repository role is configured", func() {
+		BeforeEach(func() {
+			desiredTeams = []v1alpha1.RepositoryTeamRole{{
+				TeamRef: v1alpha1.TeamRef{Name: "platform-team"},
+				Role:    "Labeler",
+			}}
+			repositoryTeams = []*github.Team{{
+				Slug:       new("platform-team"),
+				Permission: new("labeler"),
+			}}
+		})
+
+		It("should match the custom role name case-insensitively", func() {
+			Expect(err).NotTo(HaveOccurred())
+			Expect(addCalls).To(BeEmpty())
+			Expect(removeCalls).To(BeEmpty())
+		})
+	})
+
+	Context("when adding a custom repository role", func() {
+		BeforeEach(func() {
+			desiredTeams = []v1alpha1.RepositoryTeamRole{{
+				TeamRef: v1alpha1.TeamRef{Name: "platform-team"},
+				Role:    "Labeler",
+			}}
+		})
+
+		It("should pass the custom role name through to the REST API", func() {
+			Expect(err).NotTo(HaveOccurred())
+			Expect(addCalls).To(HaveLen(1))
+			Expect(addCalls[0].Permission).To(Equal("Labeler"))
+		})
+	})
+
 	Context("when repository has extra team assignments", func() {
 		BeforeEach(func() {
-			desiredTeams = []v1alpha1.RepositoryTeamPermission{{
-				TeamRef:    v1alpha1.TeamRef{Name: "platform-team"},
-				Permission: "push",
+			desiredTeams = []v1alpha1.RepositoryTeamRole{{
+				TeamRef: v1alpha1.TeamRef{Name: "platform-team"},
+				Role:    "write",
 			}}
 			repositoryTeams = []*github.Team{
 				{Slug: new("platform-team"), Permission: new("push")},
@@ -233,9 +301,9 @@ var _ = Describe("ReconcileTeams", func() {
 					Status: v1alpha1.TeamStatus{Slug: new("does-not-exist")},
 				},
 			}
-			desiredTeams = []v1alpha1.RepositoryTeamPermission{{
-				TeamRef:    v1alpha1.TeamRef{Name: "does-not-exist"},
-				Permission: "pull",
+			desiredTeams = []v1alpha1.RepositoryTeamRole{{
+				TeamRef: v1alpha1.TeamRef{Name: "does-not-exist"},
+				Role:    "read",
 			}}
 		})
 
@@ -257,9 +325,9 @@ var _ = Describe("ReconcileTeams", func() {
 					},
 				},
 			}
-			desiredTeams = []v1alpha1.RepositoryTeamPermission{{
-				TeamRef:    v1alpha1.TeamRef{Name: "platform-team"},
-				Permission: "pull",
+			desiredTeams = []v1alpha1.RepositoryTeamRole{{
+				TeamRef: v1alpha1.TeamRef{Name: "platform-team"},
+				Role:    "read",
 			}}
 		})
 
@@ -272,9 +340,9 @@ var _ = Describe("ReconcileTeams", func() {
 
 	Context("when referenced Team CRD does not exist", func() {
 		BeforeEach(func() {
-			desiredTeams = []v1alpha1.RepositoryTeamPermission{{
-				TeamRef:    v1alpha1.TeamRef{Name: "missing-team-cr"},
-				Permission: "pull",
+			desiredTeams = []v1alpha1.RepositoryTeamRole{{
+				TeamRef: v1alpha1.TeamRef{Name: "missing-team-cr"},
+				Role:    "read",
 			}}
 		})
 
@@ -287,14 +355,14 @@ var _ = Describe("ReconcileTeams", func() {
 
 	Context("when one of several referenced Team CRDs does not exist", func() {
 		BeforeEach(func() {
-			desiredTeams = []v1alpha1.RepositoryTeamPermission{
+			desiredTeams = []v1alpha1.RepositoryTeamRole{
 				{
-					TeamRef:    v1alpha1.TeamRef{Name: "missing-team-cr"},
-					Permission: "pull",
+					TeamRef: v1alpha1.TeamRef{Name: "missing-team-cr"},
+					Role:    "read",
 				},
 				{
-					TeamRef:    v1alpha1.TeamRef{Name: "platform-team"},
-					Permission: "push",
+					TeamRef: v1alpha1.TeamRef{Name: "platform-team"},
+					Role:    "write",
 				},
 			}
 			repositoryTeams = []*github.Team{
@@ -341,14 +409,14 @@ var _ = Describe("ReconcileTeams", func() {
 
 	Context("when teams is an explicit empty list", func() {
 		BeforeEach(func() {
-			desiredTeams = []v1alpha1.RepositoryTeamPermission{}
+			desiredTeams = []v1alpha1.RepositoryTeamRole{}
 			repositoryTeams = []*github.Team{{
 				Slug:       new("platform-team"),
 				Permission: new("push"),
 			}}
 		})
 
-		It("should remove all existing team permissions", func() {
+		It("should remove all existing team roles", func() {
 			Expect(err).NotTo(HaveOccurred())
 			Expect(addCalls).To(BeEmpty())
 			Expect(removeCalls).To(HaveLen(1))
@@ -366,12 +434,12 @@ var _ = Describe("ReconcileTeams", func() {
 		})
 	})
 
-	Context("when adding team permission fails", func() {
+	Context("when adding team role fails", func() {
 		BeforeEach(func() {
 			addErr = errors.New("add team failed")
-			desiredTeams = []v1alpha1.RepositoryTeamPermission{{
-				TeamRef:    v1alpha1.TeamRef{Name: "platform-team"},
-				Permission: "pull",
+			desiredTeams = []v1alpha1.RepositoryTeamRole{{
+				TeamRef: v1alpha1.TeamRef{Name: "platform-team"},
+				Role:    "read",
 			}}
 		})
 
@@ -380,7 +448,7 @@ var _ = Describe("ReconcileTeams", func() {
 		})
 	})
 
-	Context("when removing team permission fails", func() {
+	Context("when removing team role fails", func() {
 		BeforeEach(func() {
 			removeErr = errors.New("remove team failed")
 			repositoryTeams = []*github.Team{{

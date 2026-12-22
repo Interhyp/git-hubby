@@ -26,7 +26,7 @@ var _ = Describe("ReconcileCollaborators", func() {
 		repo       *v1alpha1.Repository
 		org        *v1alpha1.Organization
 
-		desiredCollaborators  []v1alpha1.RepositoryCollaboratorPermission
+		desiredCollaborators  []v1alpha1.RepositoryCollaboratorRole
 		existingCollaborators []*github.User
 		orgMembers            []*github.User
 		memberSuffix          string
@@ -51,7 +51,7 @@ var _ = Describe("ReconcileCollaborators", func() {
 		schemeErr := v1alpha1.AddToScheme(scheme)
 		Expect(schemeErr).NotTo(HaveOccurred())
 
-		desiredCollaborators = []v1alpha1.RepositoryCollaboratorPermission{}
+		desiredCollaborators = []v1alpha1.RepositoryCollaboratorRole{}
 		existingCollaborators = []*github.User{}
 		orgMembers = []*github.User{}
 		addCalls = []ghclientmock.CollaboratorCall{}
@@ -124,9 +124,9 @@ var _ = Describe("ReconcileCollaborators", func() {
 
 	Context("when desired collaborators match current collaborators", func() {
 		BeforeEach(func() {
-			desiredCollaborators = []v1alpha1.RepositoryCollaboratorPermission{{
-				Username:   "alice",
-				Permission: "push",
+			desiredCollaborators = []v1alpha1.RepositoryCollaboratorRole{{
+				Username: "alice",
+				Role:     "write",
 			}}
 			existingCollaborators = []*github.User{{
 				Login:    new("alice"),
@@ -143,9 +143,9 @@ var _ = Describe("ReconcileCollaborators", func() {
 
 	Context("when the desired username differs from GitHub login casing", func() {
 		BeforeEach(func() {
-			desiredCollaborators = []v1alpha1.RepositoryCollaboratorPermission{{
-				Username:   "Alice",
-				Permission: "push",
+			desiredCollaborators = []v1alpha1.RepositoryCollaboratorRole{{
+				Username: "Alice",
+				Role:     "write",
 			}}
 			existingCollaborators = []*github.User{{
 				Login:    new("alice"),
@@ -162,14 +162,14 @@ var _ = Describe("ReconcileCollaborators", func() {
 
 	Context("when collaborator is missing", func() {
 		BeforeEach(func() {
-			desiredCollaborators = []v1alpha1.RepositoryCollaboratorPermission{{
-				Username:   "alice",
-				Permission: "maintain",
+			desiredCollaborators = []v1alpha1.RepositoryCollaboratorRole{{
+				Username: "alice",
+				Role:     "maintain",
 			}}
 			orgMembers = []*github.User{{Login: new("alice")}}
 		})
 
-		It("should add collaborator with requested permission", func() {
+		It("should add collaborator with requested role", func() {
 			Expect(err).NotTo(HaveOccurred())
 			Expect(addCalls).To(HaveLen(1))
 			Expect(addCalls[0].Username).To(Equal("alice"))
@@ -189,9 +189,9 @@ var _ = Describe("ReconcileCollaborators", func() {
 					AllowExternalCollaborators: true,
 				},
 			}
-			desiredCollaborators = []v1alpha1.RepositoryCollaboratorPermission{{
-				Username:   "alice",
-				Permission: "push",
+			desiredCollaborators = []v1alpha1.RepositoryCollaboratorRole{{
+				Username: "alice",
+				Role:     "write",
 			}}
 			orgMembers = []*github.User{{Login: new("alice_memberSuffix")}}
 		})
@@ -222,9 +222,9 @@ var _ = Describe("ReconcileCollaborators", func() {
 				},
 			}
 			memberSuffix = parsedConfig.GitHubMemberSuffix
-			desiredCollaborators = []v1alpha1.RepositoryCollaboratorPermission{{
-				Username:   "alice",
-				Permission: "push",
+			desiredCollaborators = []v1alpha1.RepositoryCollaboratorRole{{
+				Username: "alice",
+				Role:     "write",
 			}}
 			orgMembers = []*github.User{{Login: new("alice_globalMemberSuffix")}}
 		})
@@ -243,9 +243,9 @@ var _ = Describe("ReconcileCollaborators", func() {
 				Namespace: "default",
 				Spec:      v1alpha1.OrganizationSpec{Name: "acme-corp"},
 			}
-			desiredCollaborators = []v1alpha1.RepositoryCollaboratorPermission{{
-				Username:   "alice",
-				Permission: "push",
+			desiredCollaborators = []v1alpha1.RepositoryCollaboratorRole{{
+				Username: "alice",
+				Role:     "write",
 			}}
 		})
 
@@ -263,9 +263,9 @@ var _ = Describe("ReconcileCollaborators", func() {
 				Namespace: "default",
 				Spec:      v1alpha1.OrganizationSpec{Name: "acme-corp"},
 			}
-			desiredCollaborators = []v1alpha1.RepositoryCollaboratorPermission{{
-				Username:   "alice",
-				Permission: "maintain",
+			desiredCollaborators = []v1alpha1.RepositoryCollaboratorRole{{
+				Username: "alice",
+				Role:     "maintain",
 			}}
 			orgMembers = []*github.User{{Login: new("alice")}}
 		})
@@ -285,9 +285,9 @@ var _ = Describe("ReconcileCollaborators", func() {
 				Namespace: "default",
 				Spec:      v1alpha1.OrganizationSpec{Name: "acme-corp"},
 			}
-			desiredCollaborators = []v1alpha1.RepositoryCollaboratorPermission{{
-				Username:   "Alice",
-				Permission: "maintain",
+			desiredCollaborators = []v1alpha1.RepositoryCollaboratorRole{{
+				Username: "Alice",
+				Role:     "maintain",
 			}}
 			orgMembers = []*github.User{{Login: new("alice")}}
 		})
@@ -303,9 +303,9 @@ var _ = Describe("ReconcileCollaborators", func() {
 
 	Context("when collaborator is external to the organization", func() {
 		BeforeEach(func() {
-			desiredCollaborators = []v1alpha1.RepositoryCollaboratorPermission{{
-				Username:   "alice",
-				Permission: "maintain",
+			desiredCollaborators = []v1alpha1.RepositoryCollaboratorRole{{
+				Username: "alice",
+				Role:     "maintain",
 			}}
 			orgMembers = []*github.User{{Login: new("bob")}}
 		})
@@ -319,11 +319,11 @@ var _ = Describe("ReconcileCollaborators", func() {
 		})
 	})
 
-	Context("when permission differs", func() {
+	Context("when role differs", func() {
 		BeforeEach(func() {
-			desiredCollaborators = []v1alpha1.RepositoryCollaboratorPermission{{
-				Username:   "alice",
-				Permission: "admin",
+			desiredCollaborators = []v1alpha1.RepositoryCollaboratorRole{{
+				Username: "alice",
+				Role:     "admin",
 			}}
 			existingCollaborators = []*github.User{{
 				Login:    new("alice"),
@@ -331,7 +331,7 @@ var _ = Describe("ReconcileCollaborators", func() {
 			}}
 		})
 
-		It("should update collaborator permission", func() {
+		It("should update collaborator role", func() {
 			Expect(err).NotTo(HaveOccurred())
 			Expect(addCalls).To(HaveLen(1))
 			Expect(addCalls[0].Username).To(Equal("alice"))
@@ -339,14 +339,14 @@ var _ = Describe("ReconcileCollaborators", func() {
 		})
 	})
 
-	Context("when permission is omitted", func() {
+	Context("when role is omitted", func() {
 		BeforeEach(func() {
-			desiredCollaborators = []v1alpha1.RepositoryCollaboratorPermission{{
+			desiredCollaborators = []v1alpha1.RepositoryCollaboratorRole{{
 				Username: "alice",
 			}}
 		})
 
-		It("should default to pull", func() {
+		It("should default to the read role mapped to pull", func() {
 			Expect(err).NotTo(HaveOccurred())
 			Expect(addCalls).To(HaveLen(1))
 			Expect(addCalls[0].Username).To(Equal("alice"))
@@ -354,11 +354,82 @@ var _ = Describe("ReconcileCollaborators", func() {
 		})
 	})
 
+	Context("when roles are specified", func() {
+		BeforeEach(func() {
+			desiredCollaborators = []v1alpha1.RepositoryCollaboratorRole{
+				{Username: "alice", Role: "read"},
+				{Username: "bob", Role: "write"},
+			}
+			orgMembers = []*github.User{{Login: new("alice")}, {Login: new("bob")}}
+		})
+
+		It("should map built-in role names to legacy REST permissions", func() {
+			Expect(err).NotTo(HaveOccurred())
+			Expect(addCalls).To(HaveLen(2))
+			Expect(addCalls[0].Permission).To(Equal("pull"))
+			Expect(addCalls[1].Permission).To(Equal("push"))
+		})
+	})
+
+	Context("when role names match legacy permissions returned by GitHub", func() {
+		BeforeEach(func() {
+			desiredCollaborators = []v1alpha1.RepositoryCollaboratorRole{
+				{Username: "alice", Role: "read"},
+				{Username: "bob", Role: "write"},
+			}
+			existingCollaborators = []*github.User{
+				{Login: new("alice"), RoleName: new("pull")},
+				{Login: new("bob"), RoleName: new("push")},
+			}
+		})
+
+		It("should not update collaborators", func() {
+			Expect(err).NotTo(HaveOccurred())
+			Expect(addCalls).To(BeEmpty())
+			Expect(removeCalls).To(BeEmpty())
+		})
+	})
+
+	Context("when a custom repository role is configured", func() {
+		BeforeEach(func() {
+			desiredCollaborators = []v1alpha1.RepositoryCollaboratorRole{{
+				Username: "alice",
+				Role:     "Labeler",
+			}}
+			existingCollaborators = []*github.User{{
+				Login:    new("alice"),
+				RoleName: new("labeler"),
+			}}
+		})
+
+		It("should match the custom role name case-insensitively", func() {
+			Expect(err).NotTo(HaveOccurred())
+			Expect(addCalls).To(BeEmpty())
+			Expect(removeCalls).To(BeEmpty())
+		})
+	})
+
+	Context("when adding a custom repository role", func() {
+		BeforeEach(func() {
+			desiredCollaborators = []v1alpha1.RepositoryCollaboratorRole{{
+				Username: "alice",
+				Role:     "Labeler",
+			}}
+			orgMembers = []*github.User{{Login: new("alice")}}
+		})
+
+		It("should pass the custom role name through to the REST API", func() {
+			Expect(err).NotTo(HaveOccurred())
+			Expect(addCalls).To(HaveLen(1))
+			Expect(addCalls[0].Permission).To(Equal("Labeler"))
+		})
+	})
+
 	Context("when repository has extra collaborators", func() {
 		BeforeEach(func() {
-			desiredCollaborators = []v1alpha1.RepositoryCollaboratorPermission{{
-				Username:   "alice",
-				Permission: "push",
+			desiredCollaborators = []v1alpha1.RepositoryCollaboratorRole{{
+				Username: "alice",
+				Role:     "write",
 			}}
 			existingCollaborators = []*github.User{
 				{Login: new("alice"), RoleName: new("push")},
@@ -391,7 +462,7 @@ var _ = Describe("ReconcileCollaborators", func() {
 
 	Context("when collaborators is an explicit empty list", func() {
 		BeforeEach(func() {
-			desiredCollaborators = []v1alpha1.RepositoryCollaboratorPermission{}
+			desiredCollaborators = []v1alpha1.RepositoryCollaboratorRole{}
 			existingCollaborators = []*github.User{
 				{Login: new("bob"), RoleName: new("pull")},
 			}
@@ -419,9 +490,9 @@ var _ = Describe("ReconcileCollaborators", func() {
 	Context("when add collaborator fails", func() {
 		BeforeEach(func() {
 			addErr = errors.New("add collaborator failed")
-			desiredCollaborators = []v1alpha1.RepositoryCollaboratorPermission{{
-				Username:   "alice",
-				Permission: "pull",
+			desiredCollaborators = []v1alpha1.RepositoryCollaboratorRole{{
+				Username: "alice",
+				Role:     "read",
 			}}
 		})
 

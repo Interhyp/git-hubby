@@ -249,25 +249,25 @@ var _ = Describe("Repository team watch", func() {
 		referencingRepo := &githubv1alpha1.Repository{
 			Name: "repo-one", Namespace: "team-namespace",
 			Spec: githubv1alpha1.RepositorySpec{
-				Teams: []githubv1alpha1.RepositoryTeamPermission{{TeamRef: githubv1alpha1.TeamRef{Name: "platform"}}},
+				Teams: []githubv1alpha1.RepositoryTeamRole{{TeamRef: githubv1alpha1.TeamRef{Name: "platform"}}},
 			},
 		}
 		otherReferencingRepo := &githubv1alpha1.Repository{
 			Name: "repo-two", Namespace: "team-namespace",
 			Spec: githubv1alpha1.RepositorySpec{
-				Teams: []githubv1alpha1.RepositoryTeamPermission{{TeamRef: githubv1alpha1.TeamRef{Name: "platform"}}},
+				Teams: []githubv1alpha1.RepositoryTeamRole{{TeamRef: githubv1alpha1.TeamRef{Name: "platform"}}},
 			},
 		}
 		sameNameDifferentNamespace := &githubv1alpha1.Repository{
 			Name: "repo-three", Namespace: "other-namespace",
 			Spec: githubv1alpha1.RepositorySpec{
-				Teams: []githubv1alpha1.RepositoryTeamPermission{{TeamRef: githubv1alpha1.TeamRef{Name: "platform"}}},
+				Teams: []githubv1alpha1.RepositoryTeamRole{{TeamRef: githubv1alpha1.TeamRef{Name: "platform"}}},
 			},
 		}
 		unrelatedRepo := &githubv1alpha1.Repository{
 			Name: "repo-four", Namespace: "team-namespace",
 			Spec: githubv1alpha1.RepositorySpec{
-				Teams: []githubv1alpha1.RepositoryTeamPermission{{TeamRef: githubv1alpha1.TeamRef{Name: "backend"}}},
+				Teams: []githubv1alpha1.RepositoryTeamRole{{TeamRef: githubv1alpha1.TeamRef{Name: "backend"}}},
 			},
 		}
 		k8sClient := fake.NewClientBuilder().
