@@ -9,6 +9,7 @@ import (
 	"github.com/Interhyp/git-hubby/internal/reconciler/reporec"
 	"github.com/google/go-github/v93/github"
 	"k8s.io/client-go/util/workqueue"
+	"sigs.k8s.io/controller-runtime/pkg/builder"
 	"sigs.k8s.io/controller-runtime/pkg/controller"
 	"sigs.k8s.io/controller-runtime/pkg/event"
 	"sigs.k8s.io/controller-runtime/pkg/handler"
@@ -184,11 +185,13 @@ func (r *RepositoryCtl) SetupWithManager(mgr ctrl.Manager) error {
 		Watches( // changes to a team's slug should retry repositories that reference the team
 			&githubv1alpha1.Team{},
 			handler.EnqueueRequestsFromMapFunc(r.findRepositoriesForTeam),
+			builder.WithPredicates(teamSlugChangedPredicate()),
 		).
+		// A slug change is neither a generation nor an annotation change, so it must pass the filter explicitly.
 		WithEventFilter(predicate.Or(
 			predicate.GenerationChangedPredicate{},
 			predicate.AnnotationChangedPredicate{},
-			teamStatusSlugChangedPredicate(),
+			teamSlugChangedPredicate(),
 		)).
 		WithOptions(controller.Options{
 			UsePriorityQueue:        new(true),
@@ -202,9 +205,14 @@ func (r *RepositoryCtl) SetupWithManager(mgr ctrl.Manager) error {
 		Complete(r)
 }
 
-// teamStatusSlugChangedPredicate lets Team updates that change status.slug trigger Repository reconciliation.
-func teamStatusSlugChangedPredicate() predicate.Predicate {
+// teamSlugChangedPredicate lets a Team update that sets or changes status.slug trigger reconciliation of the
+// Repositories that reference it, since their team access cannot be applied before the slug is known. Creation
+// is ignored because the slug is set by a later status update, and deletion is ignored because the team's
+// grants disappear with it.
+func teamSlugChangedPredicate() predicate.Predicate {
 	return predicate.Funcs{
+		CreateFunc: func(event.CreateEvent) bool { return false },
+		DeleteFunc: func(event.DeleteEvent) bool { return false },
 		UpdateFunc: func(e event.UpdateEvent) bool {
 			oldTeam, oldOK := e.ObjectOld.(*githubv1alpha1.Team)
 			newTeam, newOK := e.ObjectNew.(*githubv1alpha1.Team)

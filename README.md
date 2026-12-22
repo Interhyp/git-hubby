@@ -131,6 +131,16 @@ spec:
 
 This is the preferred approach and supports multiple GitHub Apps across different organizations.
 
+#### Required App Permissions
+
+Repository teams, collaborators, and custom repository roles call GitHub endpoints that the other resources do not. The operator uses:
+
+- Teams: `GET /repos/{owner}/{repo}/teams`, and `GET`, `PUT`, and `DELETE /orgs/{org}/teams/{team_slug}/repos/{owner}/{repo}`. The `PUT` endpoint requires write access.
+- Collaborators: `PUT` and `DELETE /repos/{owner}/{repo}/collaborators/{username}`, and a GraphQL `repository.collaborators` query that reads `permissionSources`.
+- Custom repository roles: `GET /orgs/{org}/custom-repository-roles`, used only when a referenced role is not built in.
+
+Grant the App the permission categories that cover these endpoints on the organization and its repositories. Confirm each category in [Permissions required for GitHub Apps](https://docs.github.com/en/rest/authentication/permissions-required-for-github-apps) before deploying. A missing permission makes the affected reconciliation fail.
+
 #### Legacy: Single App via Installation ID (deprecated)
 
 The older `spec.githubAppInstallationId` field is still supported for backward compatibility. When set alone, it uses the default credentials secret configured via `--app-credentials-secret-name`:

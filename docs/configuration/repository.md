@@ -166,7 +166,7 @@ Assign GitHub collaborators a repository role:
 | `admin` | Full access including settings and secrets |
 | Custom repository role | Any custom repository role defined by the organization |
 
-The `role` field accepts a built-in repository role name (`read`, `triage`, `moderate`, `write`, `maintain`, `admin`) or a custom repository role name defined by the organization. The built-in `read` and `write` roles are mapped to the legacy `pull` and `push` permissions expected by the GitHub REST API. If omitted, it defaults to `read`. The validation webhook rejects roles that are neither built-in nor existing custom repository roles in the organization. Each username may appear only once, compared case-insensitively.
+The `role` field accepts a built-in repository role name (`read`, `triage`, `moderate`, `write`, `maintain`, `admin`) or a custom repository role name defined by the organization. The built-in `read` and `write` roles are mapped to the legacy `pull` and `push` permissions expected by the GitHub REST API. If omitted, it defaults to `read`. The validation webhook rejects roles that are neither built-in nor existing custom repository roles in the organization. Each username may appear only once, compared case-insensitively. Referencing a custom role makes the validation webhook query GitHub when the Repository is admitted; if that query fails, the Repository is rejected until GitHub is reachable.
 
 Collaborators who belong to the Organization are always reconciled.
 External collaborators are reconciled according to the `Organization.spec.allowExternalCollaborators` setting:
@@ -191,7 +191,7 @@ Assign GitHub teams a repository role:
 | `admin` | Full access including settings and secrets |
 | Custom repository role | Any custom repository role defined by the organization |
 
-The `role` field accepts the same built-in and custom repository role names as collaborator roles, is validated the same way by the webhook, and defaults to `read`.
+The `role` field accepts the same built-in and custom repository role names as collaborator roles, is validated the same way by the webhook, and defaults to `read`. Each Team may appear only once in `spec.teams`.
 
 If a referenced Team cannot be fetched, does not reference the repository's organization, or has not yet synced its slug to GitHub, the reconciliation reports an error. Existing team assignments are not removed until every referenced Team is resolved, while other referenced teams can still have their roles applied.
 

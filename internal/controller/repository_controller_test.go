@@ -295,7 +295,7 @@ var _ = Describe("Repository team watch", func() {
 	})
 
 	It("accepts team slug updates and rejects unrelated status updates", func() {
-		predicate := teamStatusSlugChangedPredicate()
+		predicate := teamSlugChangedPredicate()
 		oldTeam := &githubv1alpha1.Team{Generation: 1}
 		newTeam := oldTeam.DeepCopy()
 		newTeam.Status.Slug = new("platform")
@@ -312,5 +312,16 @@ var _ = Describe("Repository team watch", func() {
 
 		newTeam.Status.Slug = new("platform-renamed")
 		Expect(predicate.Update(event.UpdateEvent{ObjectOld: oldTeam, ObjectNew: newTeam})).To(BeTrue())
+	})
+
+	It("ignores Team creation, deletion, and spec changes", func() {
+		filter := teamSlugChangedPredicate()
+		team := &githubv1alpha1.Team{Generation: 1}
+		Expect(filter.Create(event.CreateEvent{Object: team})).To(BeFalse())
+		Expect(filter.Delete(event.DeleteEvent{Object: team})).To(BeFalse())
+
+		specChanged := team.DeepCopy()
+		specChanged.Generation = 2
+		Expect(filter.Update(event.UpdateEvent{ObjectOld: team, ObjectNew: specChanged})).To(BeFalse())
 	})
 })
