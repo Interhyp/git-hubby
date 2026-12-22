@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/Interhyp/git-hubby/internal/config"
@@ -14,6 +15,7 @@ import (
 	"github.com/Interhyp/git-hubby/internal/reconciler/common/rulesets"
 	"github.com/Interhyp/git-hubby/internal/reconciler/reporec"
 	"github.com/Interhyp/git-hubby/internal/reconciler/spreading"
+	"github.com/go-logr/logr/funcr"
 	"github.com/gofri/go-github-ratelimit/v2/github_ratelimit/github_primary_ratelimit"
 	"github.com/google/go-github/v93/github"
 	. "github.com/onsi/ginkgo/v2"
@@ -21,6 +23,7 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	ctrl "sigs.k8s.io/controller-runtime"
+	logPkg "sigs.k8s.io/controller-runtime/pkg/log"
 	ctrlmetrics "sigs.k8s.io/controller-runtime/pkg/metrics"
 )
 
@@ -42,6 +45,13 @@ var _ = Describe("RequeuePolicy", func() {
 			Expect(p.successInterval).To(Equal(180 * time.Minute))
 			Expect(p.gitHubStateInterval).To(Equal(15 * time.Minute))
 			Expect(p.successJitter).To(Equal(18 * time.Minute))
+		})
+
+		It("takes the grace period and resume jitter for rate limits from the config", func() {
+			cfg := config.Config{RateLimitConfig: config.RateLimitConfig{ResetGracePeriodSeconds: 25, ResumeJitterSeconds: 40}}
+			p := NewRequeuePolicy(cfg)
+			Expect(p.rateLimitGracePeriod).To(Equal(25 * time.Second))
+			Expect(p.resumeJitter).To(Equal(40 * time.Second))
 		})
 
 		It("clamps the jitter percentage to [0, 100]", func() {
@@ -133,6 +143,17 @@ var _ = Describe("RequeuePolicy", func() {
 				Expect(returnErr).ToNot(HaveOccurred())
 				// Minimum backoff applied to avoid tight-loop
 				Expect(result.RequeueAfter).To(Equal(minRateLimitRequeueDelay))
+			})
+
+			It("requeues secondary limits after Retry-After, or one minute without it", func() {
+				retryAfter := 90 * time.Second
+				result, returnErr := policy.OnFactoryError(ctx, &github.AbuseRateLimitError{RetryAfter: &retryAfter})
+				Expect(returnErr).ToNot(HaveOccurred())
+				Expect(result.RequeueAfter).To(BeNumerically("~", 90*time.Second, time.Second))
+
+				result, returnErr = policy.OnFactoryError(ctx, &github.AbuseRateLimitError{})
+				Expect(returnErr).ToNot(HaveOccurred())
+				Expect(result.RequeueAfter).To(BeNumerically("~", time.Minute, time.Second))
 			})
 		})
 
@@ -352,6 +373,69 @@ var _ = Describe("RequeuePolicy", func() {
 				Expect(returnErr).To(BeIdenticalTo(err), "error: %v", err)
 				Expect(result).To(Equal(ctrl.Result{}), "error: %v", err)
 			}
+		})
+
+		It("adds the random resume jitter to rate limit requeues", func() {
+			policy.resumeJitter = 30 * time.Second
+			policy.randN = func(n time.Duration) time.Duration {
+				Expect(n).To(Equal(30 * time.Second))
+				return 7 * time.Second
+			}
+			result, returnErr := policy.OnFactoryError(ctx, &ghclient.RateLimitedError{ResetTime: time.Now().Add(5 * time.Minute)})
+			Expect(returnErr).ToNot(HaveOccurred())
+			Expect(result.RequeueAfter).To(BeNumerically("~", 5*time.Minute+7*time.Second, time.Second))
+		})
+
+		It("adds the registry grace period to secondary limit waits", func() {
+			policy.rateLimitGracePeriod = 10 * time.Second
+			retryAfter := 90 * time.Second
+			result, returnErr := policy.OnFactoryError(ctx, &github.AbuseRateLimitError{RetryAfter: &retryAfter})
+			Expect(returnErr).ToNot(HaveOccurred())
+			Expect(result.RequeueAfter).To(BeNumerically("~", 100*time.Second, time.Second))
+		})
+
+		It("requeues message-only secondary limits, which arrive as ErrorResponse", func() {
+			message := "You have exceeded a secondary rate limit"
+			withRetry := &http.Response{StatusCode: http.StatusForbidden, Header: http.Header{"Retry-After": []string{"90"}}}
+			withReset := &http.Response{StatusCode: http.StatusForbidden, Header: http.Header{}}
+			withReset.Header.Set("X-RateLimit-Remaining", "100")
+			withReset.Header.Set("X-RateLimit-Reset", fmt.Sprint(time.Now().Add(2*time.Minute).Unix()))
+			noHeaders := &http.Response{StatusCode: http.StatusForbidden, Header: http.Header{}}
+
+			result, returnErr := policy.OnFactoryError(ctx, &github.ErrorResponse{Response: withRetry, Message: message})
+			Expect(returnErr).ToNot(HaveOccurred())
+			Expect(result.RequeueAfter).To(BeNumerically("~", 90*time.Second, time.Second))
+
+			result, returnErr = policy.OnFactoryError(ctx, &github.ErrorResponse{Response: withReset, Message: message})
+			Expect(returnErr).ToNot(HaveOccurred())
+			Expect(result.RequeueAfter).To(BeNumerically("~", 2*time.Minute, 2*time.Second))
+
+			result, returnErr = policy.OnFactoryError(ctx, &github.ErrorResponse{Response: noHeaders, Message: message})
+			Expect(returnErr).ToNot(HaveOccurred())
+			Expect(result.RequeueAfter).To(BeNumerically("~", time.Minute, time.Second))
+		})
+
+		It("does not treat other forbidden responses as secondary limits", func() {
+			err := &github.ErrorResponse{
+				Response: &http.Response{StatusCode: http.StatusForbidden, Header: http.Header{}}, Message: "Resource not accessible",
+			}
+			result, returnErr := policy.OnFactoryError(ctx, err)
+			Expect(returnErr).To(BeIdenticalTo(err))
+			Expect(result).To(Equal(ctrl.Result{}))
+		})
+
+		It("does not log secondary rate limits as reconciliation failures", func() {
+			var messages []string
+			logger := funcr.New(func(_, args string) { messages = append(messages, args) }, funcr.Options{})
+			ctx = logPkg.IntoContext(ctx, logger)
+
+			_, err := policy.OnReconcileError(ctx, &github.AbuseRateLimitError{})
+			Expect(err).NotTo(HaveOccurred())
+			Expect(strings.Join(messages, " ")).NotTo(ContainSubstring("Reconciliation failed"))
+
+			_, err = policy.OnReconcileError(ctx, errors.New("unrelated failure"))
+			Expect(err).To(HaveOccurred())
+			Expect(strings.Join(messages, " ")).To(ContainSubstring("Reconciliation failed"))
 		})
 
 		It("handles rate limits like factory errors", func() {

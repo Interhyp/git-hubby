@@ -205,7 +205,7 @@ var _ = Describe("OrgRateLimitRegistry", func() {
 
 				stalled, delay := registry.ShouldStall("my-org", ratelimit.CategoryGraphQL)
 				Expect(stalled).To(BeTrue())
-				Expect(delay).To(BeNumerically("~", time.Minute, time.Second))
+				Expect(delay).To(BeNumerically("~", time.Minute+ratelimit.DefaultResetGracePeriod, time.Second))
 			})
 
 			It("stalls categories without a configured threshold", func() {
@@ -230,15 +230,77 @@ var _ = Describe("OrgRateLimitRegistry", func() {
 				registry.Update("my-org", ratelimit.CategoryGraphQL, 5000, 5000, time.Now().Add(time.Hour), 1)
 				stalled, delay := registry.ShouldStall("my-org", ratelimit.CategoryGraphQL)
 				Expect(stalled).To(BeTrue())
-				Expect(delay).To(BeNumerically("~", 2*time.Minute, time.Second))
+				Expect(delay).To(BeNumerically("~", 2*time.Minute+ratelimit.DefaultResetGracePeriod, time.Second))
 			})
 
 			It("stops stalling once the cooldown has passed", func() {
-				registry.SetCooldown("my-org", ratelimit.CategoryGraphQL, time.Now().Add(-time.Second), 1)
+				registry.SetCooldown("my-org", ratelimit.CategoryGraphQL, time.Now().Add(-time.Minute), 1)
 
 				stalled, _ := registry.ShouldStall("my-org", ratelimit.CategoryGraphQL)
 				Expect(stalled).To(BeFalse())
 			})
+		})
+	})
+
+	Describe("IsCoolingDown", func() {
+		It("returns false for an org with no recorded state", func() {
+			_, cooling := registry.IsCoolingDown("unknown", ratelimit.CategoryCore)
+			Expect(cooling).To(BeFalse())
+		})
+
+		It("returns the cooldown deadline while it is active, ignoring quota", func() {
+			until := time.Now().Add(time.Minute)
+			registry.SetCooldown("my-org", ratelimit.CategoryCore, until, 1)
+
+			deadline, cooling := registry.IsCoolingDown("my-org", ratelimit.CategoryCore)
+			Expect(cooling).To(BeTrue())
+			Expect(deadline).To(BeTemporally("==", until.Add(ratelimit.DefaultResetGracePeriod)))
+		})
+
+		It("does not report a cooldown for a different category", func() {
+			registry.SetCooldown("my-org", ratelimit.CategoryGraphQL, time.Now().Add(time.Minute), 1)
+
+			_, cooling := registry.IsCoolingDown("my-org", ratelimit.CategoryCore)
+			Expect(cooling).To(BeFalse())
+		})
+
+		It("stops reporting a cooldown once it has passed", func() {
+			registry.SetCooldown("my-org", ratelimit.CategoryCore, time.Now().Add(-time.Minute), 1)
+
+			_, cooling := registry.IsCoolingDown("my-org", ratelimit.CategoryCore)
+			Expect(cooling).To(BeFalse())
+		})
+
+		It("ignores low remaining quota when there is no cooldown", func() {
+			registry.Update("my-org", ratelimit.CategoryCore, 0, 5000, time.Now().Add(time.Hour), 1)
+
+			_, cooling := registry.IsCoolingDown("my-org", ratelimit.CategoryCore)
+			Expect(cooling).To(BeFalse())
+		})
+	})
+
+	Describe("SetCooldown", func() {
+		It("keeps a cooldown active through the grace period", func() {
+			until := time.Now().Add(-ratelimit.DefaultResetGracePeriod / 2)
+			registry.SetCooldown("my-org", ratelimit.CategoryCore, until, 1)
+
+			deadline, cooling := registry.IsCoolingDown("my-org", ratelimit.CategoryCore)
+			Expect(cooling).To(BeTrue())
+			Expect(deadline).To(Equal(until.Add(ratelimit.DefaultResetGracePeriod)))
+		})
+
+		It("uses the configured grace period, including zero", func() {
+			until := time.Now().Add(time.Minute)
+			for _, grace := range []time.Duration{0, 25 * time.Second} {
+				cfg := ratelimit.DefaultOrgRegistryConfig()
+				cfg.ResetGracePeriod = grace
+				r := ratelimit.NewOrgRateLimitRegistry(cfg)
+
+				Expect(r.SetCooldown("my-org", ratelimit.CategoryCore, until, 1)).To(Equal(until.Add(grace)))
+				deadline, cooling := r.IsCoolingDown("my-org", ratelimit.CategoryCore)
+				Expect(cooling).To(BeTrue())
+				Expect(deadline).To(Equal(until.Add(grace)))
+			}
 		})
 	})
 

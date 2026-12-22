@@ -202,7 +202,7 @@ var _ = Describe("GitHub GraphQL client", func() {
 		var gqlErrors GraphQLErrors
 		Expect(errors.As(err, &rateErr)).To(BeTrue())
 		Expect(errors.As(err, &gqlErrors)).To(BeTrue())
-		Expect(rateErr.ResetTime).To(Equal(reset))
+		Expect(rateErr.ResetTime).To(Equal(reset.Add(ratelimit.DefaultResetGracePeriod)))
 		Expect(errors.As(client.QueryGraphQL(ctx, &query, nil), &rateErr)).To(BeTrue())
 		Expect(attempts).To(Equal(1))
 	})
@@ -248,7 +248,7 @@ var _ = Describe("GitHub GraphQL client", func() {
 		Expect(client.QueryGraphQL(ctx, &query, nil)).To(HaveOccurred())
 		stalled, delay := registry.ShouldStall("org", ratelimit.CategoryGraphQL)
 		Expect(stalled).To(BeTrue())
-		Expect(delay).To(BeNumerically("~", 90*time.Second, 2*time.Second))
+		Expect(delay).To(BeNumerically("~", 90*time.Second+ratelimit.DefaultResetGracePeriod, 2*time.Second))
 		stalled, _ = registry.ShouldStall("org", ratelimit.CategoryCore, ratelimit.CategorySearch, ratelimit.CategoryCodeSearch)
 		Expect(stalled).To(BeFalse())
 	})
@@ -321,7 +321,7 @@ var _ = Describe("GitHub GraphQL client", func() {
 		thirdCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
 		defer cancel()
 		Expect(errors.As(client.QueryGraphQL(thirdCtx, &query, nil), &rateErr)).To(BeTrue())
-		Expect(time.Until(rateErr.ResetTime)).To(BeNumerically("~", 90*time.Second, 3*time.Second))
+		Expect(time.Until(rateErr.ResetTime)).To(BeNumerically("~", 90*time.Second+ratelimit.DefaultResetGracePeriod, 3*time.Second))
 		Expect(attempts.Load()).To(Equal(int32(2)))
 	})
 
@@ -340,10 +340,17 @@ var _ = Describe("GitHub GraphQL client", func() {
 		Expect(errors.As(err, &gqlErrors)).To(BeTrue())
 		Expect(errors.As(err, &httpErr)).To(BeTrue())
 		Expect(httpErr.Response.StatusCode).To(Equal(http.StatusForbidden))
-		Expect(time.Until(rateErr.ResetTime)).To(BeNumerically("~", 90*time.Second, time.Second))
+		Expect(time.Until(rateErr.ResetTime)).To(BeNumerically("~", 90*time.Second+ratelimit.DefaultResetGracePeriod, time.Second))
 	})
 
 	It("uses the shared secondary limiter reset for REST-shaped rate-limit responses", func() {
+		transport = newRateLimitTrackerTransport(
+			newSecondaryRateLimitGuard(graphQLTestTransport(func(req *http.Request) (*http.Response, error) {
+				return handler(req)
+			}), "org", 123, registry),
+			"org", 123, registry,
+		)
+		client.graphQLClient = githubv4.NewClient(&http.Client{Transport: graphQLCaptureTransport{inner: transport}})
 		handler = func(req *http.Request) (*http.Response, error) {
 			resp := graphQLTestResponse(req, http.StatusForbidden, `{"message":"You have exceeded a secondary rate limit","documentation_url":"https://docs.github.com/rest/overview/resources-in-the-rest-api#secondary-rate-limits"}`)
 			resp.Header.Set("Retry-After", "90")
@@ -353,7 +360,7 @@ var _ = Describe("GitHub GraphQL client", func() {
 		err := client.QueryGraphQL(ctx, &query, nil)
 		var rateErr *RateLimitedError
 		Expect(errors.As(err, &rateErr)).To(BeTrue())
-		Expect(time.Until(rateErr.ResetTime)).To(BeNumerically("~", 90*time.Second, time.Second))
+		Expect(time.Until(rateErr.ResetTime)).To(BeNumerically("~", 90*time.Second+ratelimit.DefaultResetGracePeriod, time.Second))
 	})
 
 	It("respects Retry-After on HTTP 200 GraphQL errors", func() {
@@ -366,7 +373,7 @@ var _ = Describe("GitHub GraphQL client", func() {
 		err := client.QueryGraphQL(ctx, &query, nil)
 		var rateErr *RateLimitedError
 		Expect(errors.As(err, &rateErr)).To(BeTrue())
-		Expect(time.Until(rateErr.ResetTime)).To(BeNumerically("~", 90*time.Second, time.Second))
+		Expect(time.Until(rateErr.ResetTime)).To(BeNumerically("~", 90*time.Second+ratelimit.DefaultResetGracePeriod, time.Second))
 	})
 
 	It("uses X-RateLimit-Reset for secondary GraphQL limits without Retry-After", func() {
@@ -381,7 +388,7 @@ var _ = Describe("GitHub GraphQL client", func() {
 		err := client.QueryGraphQL(ctx, &query, nil)
 		var rateErr *RateLimitedError
 		Expect(errors.As(err, &rateErr)).To(BeTrue())
-		Expect(rateErr.ResetTime).To(Equal(reset))
+		Expect(rateErr.ResetTime).To(Equal(reset.Add(ratelimit.DefaultResetGracePeriod)))
 	})
 
 	It("uses a one-minute cooldown for secondary limits without retry or reset headers", func() {
@@ -392,7 +399,7 @@ var _ = Describe("GitHub GraphQL client", func() {
 		err := client.QueryGraphQL(ctx, &query, nil)
 		var rateErr *RateLimitedError
 		Expect(errors.As(err, &rateErr)).To(BeTrue())
-		Expect(time.Until(rateErr.ResetTime)).To(BeNumerically("~", time.Minute, time.Second))
+		Expect(time.Until(rateErr.ResetTime)).To(BeNumerically("~", time.Minute+ratelimit.DefaultResetGracePeriod, time.Second))
 	})
 
 	It("refreshes stale GraphQL quota even when REST quota was recently updated", func() {

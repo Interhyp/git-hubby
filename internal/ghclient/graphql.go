@@ -217,12 +217,6 @@ func (g *GitHubClientWrapper) graphQLRateLimitError(resp *http.Response, graphQL
 	} else if epoch, err := strconv.ParseInt(headers.Get("X-RateLimit-Reset"), 10, 64); err == nil {
 		if resetAt := time.Unix(epoch, 0); resetAt.After(now) {
 			reset = resetAt
-			// The registry has already recorded the exhausted quota, so prefer its reset with grace period.
-			if headers.Get("X-RateLimit-Remaining") == "0" && g.registry != nil {
-				if stalled, delay := g.registry.ShouldStall(g.orgLogin, ratelimit.CategoryGraphQL); stalled {
-					reset = now.Add(delay)
-				}
-			}
 		}
 	}
 	if g.registry != nil {
