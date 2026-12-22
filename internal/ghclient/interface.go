@@ -109,6 +109,7 @@ type GitHubClient interface {
 	RemoveTeamMember(ctx context.Context, org string, slug string, username string) error
 
 	// Repository teams operations
+	// GetAllRepositoryTeams returns only teams with a direct grant; inherited access is excluded.
 	GetAllRepositoryTeams(ctx context.Context, owner, repo string) ([]*github.Team, error)
 	AddRepositoryTeam(ctx context.Context, org, slug, owner, repo, permission string) error
 	RemoveRepositoryTeam(ctx context.Context, org, slug, owner, repo string) error

@@ -425,10 +425,23 @@ func (g *GitHubClientWrapper) RemoveTeamMember(ctx context.Context, org string, 
 
 // Repository team permissions operations
 
+// GetAllRepositoryTeams returns the teams with a direct grant on the repository. Teams that only inherit
+// access from their organization or enterprise are excluded because they cannot be managed on the repository.
+// A response without access_source is treated as direct.
 func (g *GitHubClientWrapper) GetAllRepositoryTeams(ctx context.Context, owner, repo string) ([]*github.Team, error) {
 	teams, response, err := g.client.Repositories.ListTeams(ctx, owner, repo, nil)
 	defer _closeBody(response)
-	return teams, _handleErrorResponse(response, err)
+	if err != nil {
+		return nil, _handleErrorResponse(response, err)
+	}
+	direct := make([]*github.Team, 0, len(teams))
+	for _, team := range teams {
+		if source := team.GetAccessSource(); source != "" && source != "direct" {
+			continue
+		}
+		direct = append(direct, team)
+	}
+	return direct, nil
 }
 
 func (g *GitHubClientWrapper) AddRepositoryTeam(ctx context.Context, org, slug, owner, repo, permission string) error {
