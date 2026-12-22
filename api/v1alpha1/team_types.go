@@ -12,6 +12,7 @@ import (
 type TeamRef struct {
 	// Name is the name of the referenced Team CRD.
 	// +kubebuilder:validation:Required
+	// +kubebuilder:validation:MaxLength=100
 	Name string `json:"name"`
 }
 

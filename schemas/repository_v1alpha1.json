@@ -177,7 +177,7 @@
           "type": "array"
         },
         "collaborators": {
-          "description": "Collaborators defines direct repository member (collaborator) roles.\nEach entry assigns a GitHub user a specific repository role.\nCollaborators not present in this list will have their explicit repository access removed.\nOrganization members are always reconciled. External collaborators are reconciled only when the\nreferenced Organization has spec.allowExternalCollaborators set to true; otherwise additions and\nrole changes are skipped to avoid triggering an invitation workflow.\nSee: https://docs.github.com/en/rest/collaborators/collaborators#add-a-repository-collaborator",
+          "description": "Collaborators defines direct repository member (collaborator) roles.\nEach entry assigns a GitHub user a specific repository role.\nCollaborators not present in this list will have their explicit repository access removed.\nOrganization members are always reconciled. External collaborators are reconciled only when the\nreferenced Organization has spec.allowExternalCollaborators set to true; otherwise additions and\nrole changes are skipped to avoid triggering an invitation workflow.\nAt most 100 collaborator entries are allowed. Usernames must be unique (case-insensitive).\nSee: https://docs.github.com/en/rest/collaborators/collaborators#add-a-repository-collaborator",
           "items": {
             "description": "RepositoryCollaboratorRole defines repository-level access for a GitHub user.",
             "properties": {
@@ -200,11 +200,18 @@
             "type": "object",
             "additionalProperties": false
           },
+          "maxItems": 100,
           "type": "array",
           "x-kubernetes-list-map-keys": [
             "username"
           ],
-          "x-kubernetes-list-type": "map"
+          "x-kubernetes-list-type": "map",
+          "x-kubernetes-validations": [
+            {
+              "message": "collaborator usernames must be unique",
+              "rule": "self.all(x, self.filter(y, y.username.lowerAscii() == x.username.lowerAscii()).size() <= 1)"
+            }
+          ]
         },
         "customProperties": {
           "description": "CustomProperties is a list of custom property values to apply to this repository.\nThese properties must be defined in the parent organization's custom properties.\nIf a property is not present in this list, it will be unset (removed) from the repository.\nSee: https://docs.github.com/en/rest/repos/custom-properties",
@@ -1057,7 +1064,7 @@
           ]
         },
         "teams": {
-          "description": "Teams defines team roles for this repository.\nEach entry references an existing Team CRD via TeamRef and assigns it a specific repository role.\nTeams not present in this list will have their explicit repository access removed.\nSee: https://docs.github.com/en/rest/teams/teams#add-or-update-team-repository-permissions",
+          "description": "Teams defines team roles for this repository.\nEach entry references an existing Team CRD via TeamRef and assigns it a specific repository role.\nTeams not present in this list will have their explicit repository access removed.\nAt most 100 team entries are allowed, and each team may only be referenced once.\nSee: https://docs.github.com/en/rest/teams/teams#add-or-update-team-repository-permissions",
           "items": {
             "description": "RepositoryTeamRole defines repository-level access for a GitHub team.",
             "properties": {
@@ -1071,6 +1078,7 @@
                 "properties": {
                   "name": {
                     "description": "Name is the name of the referenced Team CRD.",
+                    "maxLength": 100,
                     "type": "string"
                   }
                 },
@@ -1087,7 +1095,14 @@
             "type": "object",
             "additionalProperties": false
           },
-          "type": "array"
+          "maxItems": 100,
+          "type": "array",
+          "x-kubernetes-validations": [
+            {
+              "message": "team references must be unique",
+              "rule": "self.all(x, self.filter(y, y.teamRef.name == x.teamRef.name).size() <= 1)"
+            }
+          ]
         },
         "visibility": {
           "default": "private",

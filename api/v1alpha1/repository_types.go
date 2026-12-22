@@ -182,7 +182,10 @@ type RepositorySpec struct {
 	// Teams defines team roles for this repository.
 	// Each entry references an existing Team CRD via TeamRef and assigns it a specific repository role.
 	// Teams not present in this list will have their explicit repository access removed.
+	// At most 100 team entries are allowed, and each team may only be referenced once.
 	// See: https://docs.github.com/en/rest/teams/teams#add-or-update-team-repository-permissions
+	// +kubebuilder:validation:MaxItems=100
+	// +kubebuilder:validation:XValidation:rule="self.all(x, self.filter(y, y.teamRef.name == x.teamRef.name).size() <= 1)",message="team references must be unique"
 	Teams []RepositoryTeamRole `json:"teams,omitempty"`
 
 	// Collaborators defines direct repository member (collaborator) roles.
@@ -191,7 +194,10 @@ type RepositorySpec struct {
 	// Organization members are always reconciled. External collaborators are reconciled only when the
 	// referenced Organization has spec.allowExternalCollaborators set to true; otherwise additions and
 	// role changes are skipped to avoid triggering an invitation workflow.
+	// At most 100 collaborator entries are allowed. Usernames must be unique (case-insensitive).
 	// See: https://docs.github.com/en/rest/collaborators/collaborators#add-a-repository-collaborator
+	// +kubebuilder:validation:MaxItems=100
+	// +kubebuilder:validation:XValidation:rule="self.all(x, self.filter(y, y.username.lowerAscii() == x.username.lowerAscii()).size() <= 1)",message="collaborator usernames must be unique"
 	// +listType=map
 	// +listMapKey=username
 	Collaborators []RepositoryCollaboratorRole `json:"collaborators,omitempty"`
