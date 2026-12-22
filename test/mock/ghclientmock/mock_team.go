@@ -109,6 +109,17 @@ func (m *MockGitHubClientWrapper) GetAllRepositoryTeams(ctx context.Context, own
 	return make([]*github.Team, 0), nil
 }
 
+func (m *MockGitHubClientWrapper) GetRepositoryTeamRoleName(ctx context.Context, org, slug, owner, repo string) (string, error) {
+	m.recordTeamCall(TeamCall{Method: "GetRepositoryTeamRoleName", Org: org, Slug: slug, Owner: owner, Repo: repo})
+
+	if m.GetRepositoryTeamRoleNameFunc != nil {
+		return m.GetRepositoryTeamRoleNameFunc(ctx, org, slug, owner, repo)
+	}
+
+	// Default implementation returns no role name
+	return "", nil
+}
+
 func (m *MockGitHubClientWrapper) AddRepositoryTeam(ctx context.Context, org, slug, owner, repo, permission string) error {
 	m.recordTeamCall(TeamCall{Method: "AddRepositoryTeam", Org: org, Slug: slug, Owner: owner, Repo: repo, Permission: permission})
 

@@ -28,6 +28,8 @@ var _ = Describe("ReconcileTeams", func() {
 		desiredTeams    []v1alpha1.RepositoryTeamRole
 		teamResources   []*v1alpha1.Team
 		repositoryTeams []*github.Team
+		teamRoleNames   map[string]string
+		teamRoleErr     error
 
 		addCalls    []ghclientmock.TeamCall
 		removeCalls []ghclientmock.TeamCall
@@ -60,6 +62,8 @@ var _ = Describe("ReconcileTeams", func() {
 			},
 		}
 		repositoryTeams = []*github.Team{}
+		teamRoleNames = map[string]string{}
+		teamRoleErr = nil
 
 		addCalls = []ghclientmock.TeamCall{}
 		removeCalls = []ghclientmock.TeamCall{}
@@ -71,6 +75,22 @@ var _ = Describe("ReconcileTeams", func() {
 
 		mockClient.GetAllRepositoryTeamsFunc = func(ctx context.Context, owner, repo string) ([]*github.Team, error) {
 			return repositoryTeams, listRepoErr
+		}
+
+		mockClient.GetRepositoryTeamRoleNameFunc = func(ctx context.Context, org, slug, owner, repo string) (string, error) {
+			if teamRoleErr != nil {
+				return "", teamRoleErr
+			}
+			if roleName, ok := teamRoleNames[slug]; ok {
+				return roleName, nil
+			}
+			// Built-in roles report the same name as their legacy permission, so that is the fallback.
+			for _, team := range repositoryTeams {
+				if team.GetSlug() == slug {
+					return team.GetPermission(), nil
+				}
+			}
+			return "", nil
 		}
 
 		mockClient.AddRepositoryTeamFunc = func(ctx context.Context, org, slug, owner, repo, permission string) error {
@@ -243,14 +263,78 @@ var _ = Describe("ReconcileTeams", func() {
 			}}
 			repositoryTeams = []*github.Team{{
 				Slug:       new("platform-team"),
-				Permission: new("labeler"),
+				Permission: new("push"),
 			}}
+			teamRoleNames = map[string]string{"platform-team": "labeler"}
 		})
 
 		It("should match the custom role name case-insensitively", func() {
 			Expect(err).NotTo(HaveOccurred())
 			Expect(addCalls).To(BeEmpty())
 			Expect(removeCalls).To(BeEmpty())
+		})
+	})
+
+	Context("when a custom role shares the legacy permission of the desired built-in role", func() {
+		BeforeEach(func() {
+			desiredTeams = []v1alpha1.RepositoryTeamRole{{
+				TeamRef: v1alpha1.TeamRef{Name: "platform-team"},
+				Role:    "read",
+			}}
+			repositoryTeams = []*github.Team{{
+				Slug:       new("platform-team"),
+				Permission: new("pull"),
+			}}
+			teamRoleNames = map[string]string{"platform-team": "labeler"}
+		})
+
+		It("should update the team to the desired built-in role", func() {
+			Expect(err).NotTo(HaveOccurred())
+			Expect(addCalls).To(HaveLen(1))
+			Expect(addCalls[0].Permission).To(Equal("pull"))
+			Expect(removeCalls).To(BeEmpty())
+		})
+	})
+
+	Context("when GitHub does not report a team's repository role", func() {
+		BeforeEach(func() {
+			desiredTeams = []v1alpha1.RepositoryTeamRole{{
+				TeamRef: v1alpha1.TeamRef{Name: "platform-team"},
+				Role:    "write",
+			}}
+			repositoryTeams = []*github.Team{
+				{Slug: new("platform-team"), Permission: new("push")},
+				{Slug: new("security-team"), Permission: new("triage")},
+			}
+			teamRoleNames = map[string]string{"platform-team": ""}
+		})
+
+		It("should leave the unknown team unchanged, prune other teams, and report the error", func() {
+			Expect(addCalls).To(BeEmpty())
+			Expect(removeCalls).To(HaveLen(1))
+			Expect(removeCalls[0].Slug).To(Equal("security-team"))
+			Expect(err).To(MatchError(ContainSubstring("platform-team")))
+			Expect(err).To(MatchError(ContainSubstring("left unchanged")))
+		})
+	})
+
+	Context("when reading a team's repository role fails", func() {
+		BeforeEach(func() {
+			desiredTeams = []v1alpha1.RepositoryTeamRole{{
+				TeamRef: v1alpha1.TeamRef{Name: "platform-team"},
+				Role:    "write",
+			}}
+			repositoryTeams = []*github.Team{{
+				Slug:       new("platform-team"),
+				Permission: new("push"),
+			}}
+			teamRoleErr = errors.New("role lookup failed")
+		})
+
+		It("should leave the team unchanged and return the error", func() {
+			Expect(addCalls).To(BeEmpty())
+			Expect(removeCalls).To(BeEmpty())
+			Expect(err).To(MatchError(ContainSubstring("platform-team")))
 		})
 	})
 

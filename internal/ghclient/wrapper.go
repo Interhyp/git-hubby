@@ -443,6 +443,17 @@ func (g *GitHubClientWrapper) RemoveRepositoryTeam(ctx context.Context, org, slu
 	return _handleErrorResponse(response, err)
 }
 
+// GetRepositoryTeamRoleName reads the role name from the team's repository permission endpoint. The
+// repository team list reports only the legacy permission, which cannot identify custom roles.
+func (g *GitHubClientWrapper) GetRepositoryTeamRoleName(ctx context.Context, org, slug, owner, repo string) (string, error) {
+	result, response, err := g.client.Teams.IsTeamRepoBySlug(ctx, org, slug, owner, repo)
+	defer _closeBody(response)
+	if err != nil {
+		return "", _handleErrorResponse(response, err)
+	}
+	return result.GetRoleName(), nil
+}
+
 // Repository collaborators operations
 
 // collaboratorPermissionSource is one grant source from a collaborator's permissionSources list.

@@ -27,19 +27,19 @@ func (r *GitHubRepoReconciler) reconcileTeams(ctx context.Context) error {
 		return err
 	}
 
-	existingPermissionsBySlug := make(map[string]string)
+	existingTeamSlugs := make(map[string]struct{})
 	teamsToDelete := make(map[string]string)
 	for _, team := range existingTeams {
 		if team == nil || team.Slug == nil {
 			continue
 		}
 		slug := team.GetSlug()
-		permission := team.GetPermission()
-		existingPermissionsBySlug[slug] = permission
+		existingTeamSlugs[slug] = struct{}{}
 		teamsToDelete[slug] = slug
 	}
 
 	var errs []error
+	var unresolvedTeams []string
 	for _, desiredTeam := range r.Kubernetes.Resource.Spec.Teams {
 		var team v1alpha1.Team
 		if err := r.Kubernetes.Client.Get(ctx, client.ObjectKey{
@@ -63,12 +63,23 @@ func (r *GitHubRepoReconciler) reconcileTeams(ctx context.Context) error {
 		slug := *team.Status.Slug
 
 		desiredPermission := restPermissionFromRole(repositoryRole(desiredTeam.Role))
-		currentPermission, exists := existingPermissionsBySlug[slug]
-		if exists && strings.EqualFold(currentPermission, desiredPermission) {
-			delete(teamsToDelete, slug)
-			continue
-		}
-		if exists {
+		if _, exists := existingTeamSlugs[slug]; exists {
+			currentRole, err := r.GitHub.Client.GetRepositoryTeamRoleName(ctx, r.GitHub.Resource.Owner, slug, r.GitHub.Resource.Owner, r.GitHub.Resource.Name)
+			if err != nil {
+				log.Error(err, "failed to read repository role of team", "teamSlug", slug)
+			}
+			// Without a known role the grant cannot be compared, so it is neither updated nor removed.
+			if err != nil || currentRole == "" {
+				log.Info("WARNING: Repository role of team could not be determined, leaving it unchanged", "teamSlug", slug)
+				unresolvedTeams = append(unresolvedTeams, slug)
+				delete(teamsToDelete, slug)
+				continue
+			}
+			currentPermission := restPermissionFromRole(currentRole)
+			if strings.EqualFold(currentPermission, desiredPermission) {
+				delete(teamsToDelete, slug)
+				continue
+			}
 			log.V(1).Info("Updating repository team permission", "teamSlug", slug, "currentPermission", currentPermission, "permission", desiredPermission)
 		} else {
 			log.V(1).Info("Adding repository team permission", "teamSlug", slug, "permission", desiredPermission)
@@ -94,6 +105,9 @@ func (r *GitHubRepoReconciler) reconcileTeams(ctx context.Context) error {
 		}
 	}
 
+	if len(unresolvedTeams) > 0 {
+		return fmt.Errorf("could not determine the repository role of teams %s; they were left unchanged", strings.Join(unresolvedTeams, ", "))
+	}
 	log.V(1).Info("Successfully reconciled repository teams on GitHub")
 	return nil
 }

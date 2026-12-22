@@ -195,6 +195,8 @@ The `role` field accepts the same built-in and custom repository role names as c
 
 If a referenced Team cannot be fetched, existing team assignments are not removed during that reconciliation. Other referenced teams can still have their roles applied.
 
+A team's current role is read from its repository permission endpoint, so custom roles are compared by name. If GitHub does not report a team's role or the lookup fails, that team is left unchanged, other teams are still reconciled, and the reconciliation reports an error.
+
 ### Webhooks
 
 **Using Presets** (recommended for consistency):

@@ -112,6 +112,9 @@ type GitHubClient interface {
 	GetAllRepositoryTeams(ctx context.Context, owner, repo string) ([]*github.Team, error)
 	AddRepositoryTeam(ctx context.Context, org, slug, owner, repo, permission string) error
 	RemoveRepositoryTeam(ctx context.Context, org, slug, owner, repo string) error
+	// GetRepositoryTeamRoleName returns the role name of the team's grant on the repository.
+	// It is empty when GitHub does not report one, in which case the grant cannot be compared.
+	GetRepositoryTeamRoleName(ctx context.Context, org, slug, owner, repo string) (string, error)
 
 	// Repository collaborators operations
 	// GetAllRepositoryCollaborators returns direct grants, with RoleName set to the

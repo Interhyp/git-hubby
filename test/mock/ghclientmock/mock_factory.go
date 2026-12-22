@@ -77,6 +77,7 @@ type MockGitHubClientWrapper struct {
 	GetBranchFunc                     func(ctx context.Context, owner, repo, branch string) (*github.Branch, error)
 	GetOrgRepositoriesFunc            func(ctx context.Context, org string) ([]*github.Repository, error)
 	GetAllRepositoryTeamsFunc         func(ctx context.Context, owner, repo string) ([]*github.Team, error)
+	GetRepositoryTeamRoleNameFunc     func(ctx context.Context, org, slug, owner, repo string) (string, error)
 	AddRepositoryTeamFunc             func(ctx context.Context, org, slug, owner, repo, permission string) error
 	RemoveTeamFromRepoFunc            func(ctx context.Context, org, slug, owner, repo string) error
 	GetAllRepositoryCollaboratorsFunc func(ctx context.Context, owner, repo string) ([]*github.User, error)
