@@ -2203,7 +2203,7 @@
     {
       "type": "timeseries",
       "title": "Response cache hit ratio",
-      "description": "Share of cached lookups (teams, apps, roles) answered from the response cache. Calls without caching are not included.",
+      "description": "Share of cached lookups (teams, apps, custom org roles, custom repository roles) answered from the response cache. Calls without caching are not included.",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"

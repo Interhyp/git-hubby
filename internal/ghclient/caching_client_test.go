@@ -16,13 +16,15 @@ import (
 type fakeClient struct {
 	GitHubClient // embed nil — panics on any unimplemented method (tests only call what we override)
 
-	teamCallCount  atomic.Int64
-	appsCallCount  atomic.Int64
-	rolesCallCount atomic.Int64
+	teamCallCount           atomic.Int64
+	appsCallCount           atomic.Int64
+	customOrgRoleCallCount  atomic.Int64
+	customRepoRoleCallCount atomic.Int64
 
-	teams []*github.Team
-	apps  []*github.Installation
-	roles []*github.CustomOrgRole
+	teams           []*github.Team
+	apps            []*github.Installation
+	customOrgRoles  []*github.CustomOrgRole
+	customRepoRoles []*github.CustomRepoRoles
 }
 
 func (f *fakeClient) GetAllTeamsForOrg(_ context.Context, _ string) ([]*github.Team, error) {
@@ -36,8 +38,13 @@ func (f *fakeClient) GetGitHubAppsInstallations(_ context.Context, _ string) ([]
 }
 
 func (f *fakeClient) GetAllOrgRoles(_ context.Context, _ string) ([]*github.CustomOrgRole, error) {
-	f.rolesCallCount.Add(1)
-	return f.roles, nil
+	f.customOrgRoleCallCount.Add(1)
+	return f.customOrgRoles, nil
+}
+
+func (f *fakeClient) GetAllCustomRepositoryRoles(_ context.Context, _ string) ([]*github.CustomRepoRoles, error) {
+	f.customRepoRoleCallCount.Add(1)
+	return f.customRepoRoles, nil
 }
 
 var _ = Describe("CachingClient", func() {
@@ -55,8 +62,11 @@ var _ = Describe("CachingClient", func() {
 			apps: []*github.Installation{
 				{ID: new(int64(10)), AppSlug: new("github-actions")},
 			},
-			roles: []*github.CustomOrgRole{
+			customOrgRoles: []*github.CustomOrgRole{
 				{ID: new(int64(99)), Name: new("maintain")},
+			},
+			customRepoRoles: []*github.CustomRepoRoles{
+				{ID: new(int64(100)), Name: new("labeler")},
 			},
 		}
 		cached = NewCachingClient(inner, 5*time.Minute)
@@ -186,7 +196,7 @@ var _ = Describe("CachingClient", func() {
 				_, err = cached.GetAllOrgRoles(ctx, "my-org")
 				Expect(err).NotTo(HaveOccurred())
 
-				Expect(inner.rolesCallCount.Load()).To(Equal(int64(1)))
+				Expect(inner.customOrgRoleCallCount.Load()).To(Equal(int64(1)))
 			})
 		})
 
@@ -197,7 +207,48 @@ var _ = Describe("CachingClient", func() {
 				_, _ = cached.GetAllOrgRoles(ctx, "my-org")
 				_, _ = cached.GetAllOrgRoles(ctx, "my-org")
 
-				Expect(inner.rolesCallCount.Load()).To(Equal(int64(2)))
+				Expect(inner.customOrgRoleCallCount.Load()).To(Equal(int64(2)))
+			})
+		})
+	})
+
+	Describe("GetAllCustomRepositoryRoles", func() {
+		Context("with cache context", func() {
+			It("caches the result", func() {
+				ctx := WithCache(context.Background())
+
+				result, err := cached.GetAllCustomRepositoryRoles(ctx, "my-org")
+				Expect(err).NotTo(HaveOccurred())
+				Expect(result).To(HaveLen(1))
+				Expect(result[0].GetName()).To(Equal("labeler"))
+
+				_, err = cached.GetAllCustomRepositoryRoles(ctx, "my-org")
+				Expect(err).NotTo(HaveOccurred())
+
+				Expect(inner.customRepoRoleCallCount.Load()).To(Equal(int64(1)))
+			})
+
+			It("invalidates the cached result with InvalidateAll", func() {
+				ctx := WithCache(context.Background())
+
+				_, err := cached.GetAllCustomRepositoryRoles(ctx, "my-org")
+				Expect(err).NotTo(HaveOccurred())
+				cached.InvalidateAll()
+				_, err = cached.GetAllCustomRepositoryRoles(ctx, "my-org")
+				Expect(err).NotTo(HaveOccurred())
+
+				Expect(inner.customRepoRoleCallCount.Load()).To(Equal(int64(2)))
+			})
+		})
+
+		Context("without cache context", func() {
+			It("does not cache", func() {
+				ctx := context.Background()
+
+				_, _ = cached.GetAllCustomRepositoryRoles(ctx, "my-org")
+				_, _ = cached.GetAllCustomRepositoryRoles(ctx, "my-org")
+
+				Expect(inner.customRepoRoleCallCount.Load()).To(Equal(int64(2)))
 			})
 		})
 	})

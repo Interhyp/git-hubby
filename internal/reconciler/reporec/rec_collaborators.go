@@ -61,18 +61,23 @@ func (r *GitHubRepoReconciler) reconcileCollaborators(ctx context.Context) error
 		collaboratorsToDelete[key] = login
 	}
 
-	orgMembersByName := make(map[string]struct{})
-	if !org.AllowsExternalCollaborators() {
+	var orgMembersByName map[string]struct{}
+	loadOrgMembers := func() (map[string]struct{}, error) {
+		if orgMembersByName != nil {
+			return orgMembersByName, nil
+		}
 		ghMembers, err := r.GitHub.Client.ListMembers(ctx, r.GitHub.Resource.Owner)
 		if err != nil {
 			log.Error(err, "failed to get members from GitHub")
-			return err
+			return nil, err
 		}
+		orgMembersByName = make(map[string]struct{}, len(ghMembers))
 		for _, ghMember := range ghMembers {
 			if ghMember != nil && ghMember.Login != nil {
 				orgMembersByName[strings.ToLower(*ghMember.Login)] = struct{}{}
 			}
 		}
+		return orgMembersByName, nil
 	}
 
 	for _, collaboratorRef := range r.Kubernetes.Resource.Spec.Collaborators {
@@ -87,11 +92,16 @@ func (r *GitHubRepoReconciler) reconcileCollaborators(ctx context.Context) error
 		desiredPermission := mapper.RestPermissionFromRole(mapper.NormalizeRepositoryRole(collaboratorRef.Role))
 		currentPermission := existingCollaboratorsByName[collaboratorRef.Username]
 		if !strings.EqualFold(currentPermission, desiredPermission) {
-			_, isOrgMember := orgMembersByName[collaboratorRef.Username]
-			if !org.AllowsExternalCollaborators() && !isOrgMember {
-				log.Info("WARNING: Skipping external collaborator because adding them would trigger an invitation workflow", "username", collaboratorRef.Username)
-				delete(collaboratorsToDelete, collaboratorRef.Username)
-				continue
+			if !org.AllowsExternalCollaborators() {
+				members, err := loadOrgMembers()
+				if err != nil {
+					return err
+				}
+				if _, isOrgMember := members[collaboratorRef.Username]; !isOrgMember {
+					log.Info("WARNING: Skipping external collaborator because adding them would trigger an invitation workflow", "username", collaboratorRef.Username)
+					delete(collaboratorsToDelete, collaboratorRef.Username)
+					continue
+				}
 			}
 			if _, exists := existingCollaboratorsByName[collaboratorRef.Username]; exists {
 				log.V(1).Info("Updating repository collaborator", "currentPermission", currentPermission, "permission", desiredPermission)

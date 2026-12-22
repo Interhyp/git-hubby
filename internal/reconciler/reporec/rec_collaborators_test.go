@@ -34,9 +34,11 @@ var _ = Describe("ReconcileCollaborators", func() {
 		addCalls    []ghclientmock.CollaboratorCall
 		removeCalls []ghclientmock.CollaboratorCall
 
-		listErr   error
-		addErr    error
-		removeErr error
+		listErr        error
+		listMembersErr error
+		listMembers    int
+		addErr         error
+		removeErr      error
 
 		err error
 	)
@@ -57,6 +59,8 @@ var _ = Describe("ReconcileCollaborators", func() {
 		addCalls = []ghclientmock.CollaboratorCall{}
 		removeCalls = []ghclientmock.CollaboratorCall{}
 		listErr = nil
+		listMembersErr = nil
+		listMembers = 0
 		addErr = nil
 		removeErr = nil
 
@@ -64,7 +68,8 @@ var _ = Describe("ReconcileCollaborators", func() {
 			return existingCollaborators, listErr
 		}
 		mockClient.ListMembersFunc = func(ctx context.Context, org string) ([]*github.User, error) {
-			return orgMembers, nil
+			listMembers++
+			return orgMembers, listMembersErr
 		}
 		mockClient.AddRepositoryCollaboratorFunc = func(ctx context.Context, owner, repo, username, permission string) error {
 			addCalls = append(addCalls, ghclientmock.CollaboratorCall{Method: "AddRepositoryCollaborator", Owner: owner, Repo: repo, Username: username, Permission: permission})
@@ -253,6 +258,41 @@ var _ = Describe("ReconcileCollaborators", func() {
 			Expect(err).NotTo(HaveOccurred())
 			Expect(addCalls).To(BeEmpty())
 			Expect(removeCalls).To(BeEmpty())
+			Expect(listMembers).To(Equal(1))
+		})
+
+		Context("when no collaborator changes are needed", func() {
+			BeforeEach(func() {
+				desiredCollaborators = []v1alpha1.RepositoryCollaboratorRole{{
+					Username: "alice",
+					Role:     "write",
+				}}
+				existingCollaborators = []*github.User{
+					{Login: new("alice"), RoleName: new("push")},
+					{Login: new("bob"), RoleName: new("pull")},
+				}
+				listMembersErr = errors.New("list members failed")
+			})
+
+			It("should not list organization members and should still remove extra collaborators", func() {
+				Expect(err).NotTo(HaveOccurred())
+				Expect(listMembers).To(Equal(0))
+				Expect(addCalls).To(BeEmpty())
+				Expect(removeCalls).To(HaveLen(1))
+				Expect(removeCalls[0].Username).To(Equal("bob"))
+			})
+		})
+
+		Context("when listing organization members fails while a change is needed", func() {
+			BeforeEach(func() {
+				listMembersErr = errors.New("list members failed")
+			})
+
+			It("should return the error without adding the collaborator", func() {
+				Expect(err).To(MatchError("list members failed"))
+				Expect(listMembers).To(Equal(1))
+				Expect(addCalls).To(BeEmpty())
+			})
 		})
 	})
 

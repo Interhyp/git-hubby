@@ -169,7 +169,7 @@ func validateRepositoryRoles(ctx context.Context, repo *githubv1alpha1.Repositor
 		return nil, nil
 	}
 
-	customRoles, err := githubClient.GetAllCustomRepositoryRoles(ctx, organization)
+	customRoles, err := githubClient.GetAllCustomRepositoryRoles(ghclient.WithCache(ctx), organization)
 	if err != nil {
 		return nil, fmt.Errorf("failed to fetch custom repository roles for GitHub organization %s during validation of repository %s: %w", organization, repo.Name, err)
 	}

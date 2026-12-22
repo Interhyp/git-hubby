@@ -28,14 +28,14 @@ func (r *GitHubRepoReconciler) reconcileTeams(ctx context.Context) error {
 		return err
 	}
 
-	existingTeamSlugs := make(map[string]struct{})
+	existingTeamPermissions := make(map[string]string)
 	teamsToDelete := make(map[string]string)
 	for _, team := range existingTeams {
 		if team == nil || team.Slug == nil {
 			continue
 		}
 		slug := team.GetSlug()
-		existingTeamSlugs[slug] = struct{}{}
+		existingTeamPermissions[slug] = team.GetPermission()
 		teamsToDelete[slug] = slug
 	}
 
@@ -65,20 +65,30 @@ func (r *GitHubRepoReconciler) reconcileTeams(ctx context.Context) error {
 		}
 		slug := *team.Status.Slug
 
-		desiredPermission := mapper.RestPermissionFromRole(mapper.NormalizeRepositoryRole(desiredTeam.Role))
-		if _, exists := existingTeamSlugs[slug]; exists {
-			currentRole, err := r.GitHub.Client.GetRepositoryTeamRoleName(ctx, r.GitHub.Resource.Owner, slug, r.GitHub.Resource.Owner, r.GitHub.Resource.Name)
-			if err != nil {
-				log.Error(err, "failed to read repository role of team", "teamSlug", slug)
+		desiredRole := mapper.NormalizeRepositoryRole(desiredTeam.Role)
+		desiredPermission := mapper.RestPermissionFromRole(desiredRole)
+		if existingPermission, exists := existingTeamPermissions[slug]; exists {
+			currentPermission := ""
+			if mapper.IsBuiltInRepositoryRole(desiredRole) && existingPermission != "" {
+				currentPermission = mapper.RestPermissionFromRole(existingPermission)
 			}
-			// Without a known role the grant cannot be compared, so it is neither updated nor removed.
-			if err != nil || currentRole == "" {
-				log.Info("WARNING: Repository role of team could not be determined, leaving it unchanged", "teamSlug", slug)
-				unresolvedTeams = append(unresolvedTeams, slug)
-				delete(teamsToDelete, slug)
-				continue
+			// A matching built-in list permission may still belong to a custom role with the same
+			// legacy permission, so resolve the exact role. A differing built-in permission is
+			// sufficient to know the grant must be updated without an extra API call.
+			if currentPermission == "" || strings.EqualFold(currentPermission, desiredPermission) {
+				currentRole, err := r.GitHub.Client.GetRepositoryTeamRoleName(ctx, r.GitHub.Resource.Owner, slug, r.GitHub.Resource.Owner, r.GitHub.Resource.Name)
+				if err != nil {
+					log.Error(err, "failed to read repository role of team", "teamSlug", slug)
+				}
+				// Without a known role the grant cannot be compared, so it is neither updated nor removed.
+				if err != nil || currentRole == "" {
+					log.Info("WARNING: Repository role of team could not be determined, leaving it unchanged", "teamSlug", slug)
+					unresolvedTeams = append(unresolvedTeams, slug)
+					delete(teamsToDelete, slug)
+					continue
+				}
+				currentPermission = mapper.RestPermissionFromRole(currentRole)
 			}
-			currentPermission := mapper.RestPermissionFromRole(currentRole)
 			if strings.EqualFold(currentPermission, desiredPermission) {
 				delete(teamsToDelete, slug)
 				continue

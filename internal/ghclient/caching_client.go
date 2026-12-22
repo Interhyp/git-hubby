@@ -97,9 +97,10 @@ func (c *responseCache[T]) Invalidate() {
 type CachingClient struct {
 	GitHubClient // embed — all non-overridden methods delegate directly
 
-	teams *responseCache[[]*github.Team]
-	apps  *responseCache[[]*github.Installation]
-	roles *responseCache[[]*github.CustomOrgRole]
+	teams           *responseCache[[]*github.Team]
+	apps            *responseCache[[]*github.Installation]
+	customOrgRoles  *responseCache[[]*github.CustomOrgRole]
+	customRepoRoles *responseCache[[]*github.CustomRepoRoles]
 }
 
 // NewCachingClient wraps the given client with opt-in response caching.
@@ -107,10 +108,11 @@ type CachingClient struct {
 // A TTL of 0 effectively disables caching (results expire immediately).
 func NewCachingClient(inner GitHubClient, ttl time.Duration) *CachingClient {
 	return &CachingClient{
-		GitHubClient: inner,
-		teams:        newResponseCache[[]*github.Team]("teams", ttl),
-		apps:         newResponseCache[[]*github.Installation]("apps", ttl),
-		roles:        newResponseCache[[]*github.CustomOrgRole]("roles", ttl),
+		GitHubClient:    inner,
+		teams:           newResponseCache[[]*github.Team]("teams", ttl),
+		apps:            newResponseCache[[]*github.Installation]("apps", ttl),
+		customOrgRoles:  newResponseCache[[]*github.CustomOrgRole]("custom_org_roles", ttl),
+		customRepoRoles: newResponseCache[[]*github.CustomRepoRoles]("custom_repo_roles", ttl),
 	}
 }
 
@@ -142,8 +144,19 @@ func (c *CachingClient) GetAllOrgRoles(ctx context.Context, org string) ([]*gith
 	if !isCacheEnabled(ctx) {
 		return c.GitHubClient.GetAllOrgRoles(ctx, org)
 	}
-	return c.roles.GetOrFetch(func() ([]*github.CustomOrgRole, error) {
+	return c.customOrgRoles.GetOrFetch(func() ([]*github.CustomOrgRole, error) {
 		return c.GitHubClient.GetAllOrgRoles(ctx, org)
+	})
+}
+
+// GetAllCustomRepositoryRoles returns all custom repository roles for the org. When ctx has
+// caching enabled (via WithCache), returns cached results if fresh.
+func (c *CachingClient) GetAllCustomRepositoryRoles(ctx context.Context, org string) ([]*github.CustomRepoRoles, error) {
+	if !isCacheEnabled(ctx) {
+		return c.GitHubClient.GetAllCustomRepositoryRoles(ctx, org)
+	}
+	return c.customRepoRoles.GetOrFetch(func() ([]*github.CustomRepoRoles, error) {
+		return c.GitHubClient.GetAllCustomRepositoryRoles(ctx, org)
 	})
 }
 
@@ -153,7 +166,8 @@ func (c *CachingClient) GetAllOrgRoles(ctx context.Context, org string) ([]*gith
 func (c *CachingClient) InvalidateAll() {
 	c.teams.Invalidate()
 	c.apps.Invalidate()
-	c.roles.Invalidate()
+	c.customOrgRoles.Invalidate()
+	c.customRepoRoles.Invalidate()
 }
 
 // CacheInvalidator is an optional interface that GitHubClient implementations may satisfy.

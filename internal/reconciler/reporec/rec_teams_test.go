@@ -29,6 +29,7 @@ var _ = Describe("ReconcileTeams", func() {
 		teamResources   []*v1alpha1.Team
 		repositoryTeams []*github.Team
 		teamRoleNames   map[string]string
+		teamRoleLookups int
 		teamRoleErr     error
 
 		addCalls    []ghclientmock.TeamCall
@@ -63,6 +64,7 @@ var _ = Describe("ReconcileTeams", func() {
 		}
 		repositoryTeams = []*github.Team{}
 		teamRoleNames = map[string]string{}
+		teamRoleLookups = 0
 		teamRoleErr = nil
 
 		addCalls = []ghclientmock.TeamCall{}
@@ -78,6 +80,7 @@ var _ = Describe("ReconcileTeams", func() {
 		}
 
 		mockClient.GetRepositoryTeamRoleNameFunc = func(ctx context.Context, org, slug, owner, repo string) (string, error) {
+			teamRoleLookups++
 			if teamRoleErr != nil {
 				return "", teamRoleErr
 			}
@@ -199,11 +202,12 @@ var _ = Describe("ReconcileTeams", func() {
 			}}
 		})
 
-		It("should update team role", func() {
+		It("should update team role without resolving the exact current role", func() {
 			Expect(err).NotTo(HaveOccurred())
 			Expect(addCalls).To(HaveLen(1))
 			Expect(addCalls[0].Permission).To(Equal("admin"))
 			Expect(removeCalls).To(BeEmpty())
+			Expect(teamRoleLookups).To(Equal(0))
 		})
 	})
 
@@ -292,6 +296,26 @@ var _ = Describe("ReconcileTeams", func() {
 			Expect(err).NotTo(HaveOccurred())
 			Expect(addCalls).To(HaveLen(1))
 			Expect(addCalls[0].Permission).To(Equal("pull"))
+			Expect(removeCalls).To(BeEmpty())
+		})
+	})
+
+	Context("when the repository team list omits the team permission", func() {
+		BeforeEach(func() {
+			desiredTeams = []v1alpha1.RepositoryTeamRole{{
+				TeamRef: v1alpha1.TeamRef{Name: "platform-team"},
+				Role:    "write",
+			}}
+			repositoryTeams = []*github.Team{{
+				Slug: new("platform-team"),
+			}}
+			teamRoleNames = map[string]string{"platform-team": "write"}
+		})
+
+		It("should resolve the exact role instead of assuming a match", func() {
+			Expect(err).NotTo(HaveOccurred())
+			Expect(teamRoleLookups).To(Equal(1))
+			Expect(addCalls).To(BeEmpty())
 			Expect(removeCalls).To(BeEmpty())
 		})
 	})
