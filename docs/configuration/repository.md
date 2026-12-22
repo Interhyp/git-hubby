@@ -175,6 +175,8 @@ External collaborators are reconciled according to the `Organization.spec.allowE
 
 When `collaborators` is explicitly specified, any existing collaborator omitted from that list—including external collaborators—is removed as normal. If `collaborators` is omitted (`nil`), collaborator reconciliation is skipped and existing assignments are left unchanged.
 
+Collaborator roles are compared with the direct repository grant, not with higher effective access inherited from teams or the organization. If a collaborator's direct role cannot be determined, that collaborator is left unchanged and the reconciliation reports an error, while other collaborators are still reconciled. If the collaborator list itself cannot be read or is malformed, no collaborator is changed.
+
 ### Team Roles
 
 Assign GitHub teams a repository role:

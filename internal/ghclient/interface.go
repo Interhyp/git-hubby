@@ -114,6 +114,9 @@ type GitHubClient interface {
 	RemoveRepositoryTeam(ctx context.Context, org, slug, owner, repo string) error
 
 	// Repository collaborators operations
+	// GetAllRepositoryCollaborators returns direct grants, with RoleName set to the
+	// repository-assigned role rather than the user's effective role. RoleName is nil
+	// when that role cannot be determined; such collaborators must not be changed.
 	GetAllRepositoryCollaborators(ctx context.Context, owner, repo string) ([]*github.User, error)
 	AddRepositoryCollaborator(ctx context.Context, owner, repo, username, permission string) error
 	RemoveRepositoryCollaborator(ctx context.Context, owner, repo, username string) error

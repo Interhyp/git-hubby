@@ -5,12 +5,14 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 
 	"github.com/Interhyp/git-hubby/internal/ratelimit"
 	"github.com/bradleyfalzon/ghinstallation/v2"
 	"github.com/gofri/go-github-pagination/githubpagination"
 	"github.com/google/go-github/v93/github"
 	"github.com/shurcooL/githubv4"
+	logf "sigs.k8s.io/controller-runtime/pkg/log"
 )
 
 // GitHubClientWrapper is the production implementation of GitHubClient using the real GitHub API.
@@ -443,10 +445,216 @@ func (g *GitHubClientWrapper) RemoveRepositoryTeam(ctx context.Context, org, slu
 
 // Repository collaborators operations
 
+// collaboratorPermissionSource is one grant source from a collaborator's permissionSources list.
+// Organization sources (organization ownership or base permissions) have a null roleName and
+// are identified by permission instead.
+type collaboratorPermissionSource struct {
+	Permission githubv4.String
+	RoleName   *githubv4.String
+	Source     struct {
+		TypeName githubv4.String `graphql:"__typename"`
+	}
+}
+
+// collaboratorEdge is a direct collaborator edge returned by the GraphQL API.
+//
+// GitHub quirk: permissionSources can include a redundant Repository source that mirrors an
+// Organization role. For example, an organization owner with a direct write grant receives
+// Organization ADMIN (roleName null), Repository WRITE ("write"), and Repository ADMIN
+// ("admin"). The Repository ADMIN entry is not a second direct grant; directRepositoryRole
+// filters Repository sources that match an Organization role before selecting the direct one.
+type collaboratorEdge struct {
+	Node struct {
+		Login githubv4.String
+	}
+	PermissionSources []collaboratorPermissionSource
+}
+
+// GetAllRepositoryCollaborators returns every direct collaborator. RoleName is the role of the
+// direct repository grant and is nil when that role cannot be determined.
 func (g *GitHubClientWrapper) GetAllRepositoryCollaborators(ctx context.Context, owner, repo string) ([]*github.User, error) {
-	users, response, err := g.client.Repositories.ListCollaborators(ctx, owner, repo, &github.ListCollaboratorsOptions{Affiliation: "direct"})
-	defer _closeBody(response)
-	return users, _handleErrorResponse(response, err)
+	edges, err := g.listDirectCollaboratorEdges(ctx, owner, repo)
+	if err != nil {
+		return nil, fmt.Errorf("list direct collaborators for %s/%s: %w", owner, repo, err)
+	}
+	log := logf.FromContext(ctx)
+	users := make([]*github.User, 0, len(edges))
+	for _, edge := range edges {
+		login := string(edge.Node.Login)
+		user := &github.User{Login: new(login)}
+		role, err := directRepositoryRole(edge)
+		if err != nil {
+			log.Info("WARNING: Repository role of collaborator could not be determined", "collaborator", login, "reason", err.Error())
+		} else {
+			user.RoleName = new(role)
+		}
+		users = append(users, user)
+	}
+	return users, nil
+}
+
+// listDirectCollaboratorEdges pages through all direct collaborators. A failed page or a malformed
+// collaborator identity fails the whole listing, because a partial listing could hide collaborators.
+func (g *GitHubClientWrapper) listDirectCollaboratorEdges(ctx context.Context, owner, repo string) ([]collaboratorEdge, error) {
+	fetchPage := func(ctx context.Context, cursor *githubv4.String) (GraphQLPage[collaboratorEdge], error) {
+		var query struct {
+			Repository *struct {
+				Collaborators *struct {
+					Edges    []collaboratorEdge
+					PageInfo *struct {
+						HasNextPage bool
+						EndCursor   githubv4.String
+					}
+				} `graphql:"collaborators(first: 100, after: $cursor, affiliation: DIRECT)"`
+			} `graphql:"repository(owner: $owner, name: $repo)"`
+		}
+		if err := g.QueryGraphQL(ctx, &query, map[string]any{
+			"owner":  githubv4.String(owner),
+			"repo":   githubv4.String(repo),
+			"cursor": cursor,
+		}); err != nil {
+			return GraphQLPage[collaboratorEdge]{}, err
+		}
+		if query.Repository == nil || query.Repository.Collaborators == nil {
+			return GraphQLPage[collaboratorEdge]{}, fmt.Errorf("repository %s/%s or its collaborators are unavailable", owner, repo)
+		}
+		page := query.Repository.Collaborators
+		if page.Edges == nil || page.PageInfo == nil {
+			return GraphQLPage[collaboratorEdge]{}, fmt.Errorf("repository %s/%s returned an incomplete collaborator page", owner, repo)
+		}
+		return GraphQLPage[collaboratorEdge]{Items: page.Edges, HasMore: page.PageInfo.HasNextPage, Cursor: page.PageInfo.EndCursor}, nil
+	}
+
+	var edges []collaboratorEdge
+	seen := make(map[string]struct{})
+	for edge, err := range IterateGraphQL(ctx, nil, fetchPage) {
+		if err != nil {
+			return nil, err
+		}
+		login := string(edge.Node.Login)
+		if login == "" {
+			return nil, errors.New("collaborator has no login")
+		}
+		key := strings.ToLower(login)
+		if _, ok := seen[key]; ok {
+			return nil, fmt.Errorf("duplicate collaborator %q", login)
+		}
+		seen[key] = struct{}{}
+		edges = append(edges, edge)
+	}
+	return edges, nil
+}
+
+// roleName returns the role name granted by the source, preserving its original casing.
+func (s collaboratorPermissionSource) roleName() (string, error) {
+	if s.RoleName == nil {
+		return "", errors.New("permission source has no role name")
+	}
+	roleName := strings.TrimSpace(string(*s.RoleName))
+	if roleName == "" {
+		return "", errors.New("permission source has no role name")
+	}
+	return roleName, nil
+}
+
+// roleIdentity returns a case-insensitive identity for the role granted by a permission source.
+// Organization sources have a null roleName and fall back to their base permission.
+func (s collaboratorPermissionSource) roleIdentity() (string, error) {
+	if roleName, err := s.roleName(); err == nil {
+		return strings.ToLower(roleName), nil
+	}
+	permission := strings.ToLower(strings.TrimSpace(string(s.Permission)))
+	if permission == "" {
+		return "", errors.New("permission source has no role name or permission")
+	}
+	return permission, nil
+}
+
+// directRepositoryRole returns the API role name of the collaborator's direct repository grant,
+// ignoring inherited team and organization grants.
+//
+// GitHub quirk: for organization owners and administrators, permissionSources contains a
+// redundant Repository source that mirrors the Organization ADMIN grant. An owner with a
+// direct write grant therefore returns Organization ADMIN (roleName null), Repository WRITE
+// ("write"), and Repository ADMIN ("admin"). The Repository ADMIN entry is not another direct
+// assignment; Repository sources whose role identity matches an Organization role are filtered
+// out before selecting the direct grant.
+//
+// The edge must come from collaborators(affiliation: DIRECT). If the only Repository source
+// mirrors an Organization role, the direct grant must have that same role (for example an
+// organization owner explicitly granted direct admin).
+func directRepositoryRole(edge collaboratorEdge) (string, error) {
+	orgRoles := make(map[string]struct{})
+	for _, source := range edge.PermissionSources {
+		if source.Source.TypeName != "Organization" {
+			continue
+		}
+		role, err := source.roleIdentity()
+		if err != nil {
+			return "", err
+		}
+		if role != "none" {
+			orgRoles[role] = struct{}{}
+		}
+	}
+
+	directRoles := make(map[string]string)
+	orgMirrors := make(map[string]struct{})
+	for _, source := range edge.PermissionSources {
+		if source.Source.TypeName != "Repository" {
+			continue
+		}
+		identity, err := source.roleIdentity()
+		if err != nil {
+			return "", err
+		}
+		if _, mirrored := orgRoles[identity]; mirrored {
+			orgMirrors[identity] = struct{}{}
+			continue
+		}
+		// A direct grant must carry a roleName: permission loses maintain, triage, and custom
+		// role information, so falling back to it could misclassify the direct role.
+		roleName, err := source.roleName()
+		if err != nil {
+			return "", err
+		}
+		directRoles[identity] = roleName
+	}
+
+	if len(directRoles) == 1 {
+		for _, roleName := range directRoles {
+			return apiRoleName(roleName), nil
+		}
+	}
+	if len(directRoles) > 1 {
+		return "", errors.New("ambiguous repository role")
+	}
+	if len(orgMirrors) == 1 {
+		for role := range orgMirrors {
+			return apiRoleName(role), nil
+		}
+	}
+	if len(orgMirrors) > 1 {
+		return "", errors.New("ambiguous repository role")
+	}
+	return "", errors.New("no repository permission source")
+}
+
+// apiRoleName maps a GitHub repository role name to the name the REST API accepts. The legacy
+// base roles are read and write in GraphQL, but pull and push in the REST API. Other built-in
+// roles are normalized to lowercase; custom repository role names are returned unchanged.
+func apiRoleName(roleName string) string {
+	trimmed := strings.TrimSpace(roleName)
+	switch role := strings.ToLower(trimmed); role {
+	case "read":
+		return "pull"
+	case "write":
+		return "push"
+	case "triage", "maintain", "moderate", "admin":
+		return role
+	default:
+		return trimmed
+	}
 }
 
 func (g *GitHubClientWrapper) AddRepositoryCollaborator(ctx context.Context, owner, repo, username, permission string) error {

@@ -42,12 +42,20 @@ func (r *GitHubRepoReconciler) reconcileCollaborators(ctx context.Context) error
 
 	collaboratorsToDelete := make(map[string]string)
 	existingCollaboratorsByName := make(map[string]string)
+	unresolvedCollaborators := make(map[string]struct{})
+	var unresolvedLogins []string
 	for _, collaborator := range existingCollaborators {
 		if collaborator == nil || collaborator.Login == nil {
 			continue
 		}
 		login := *collaborator.Login
 		key := strings.ToLower(login)
+		// Without a known role the grant cannot be compared, so it is neither updated nor removed.
+		if collaborator.RoleName == nil {
+			unresolvedCollaborators[key] = struct{}{}
+			unresolvedLogins = append(unresolvedLogins, login)
+			continue
+		}
 		existingCollaboratorsByName[key] = collaborator.GetRoleName()
 		collaboratorsToDelete[key] = login
 	}
@@ -71,6 +79,9 @@ func (r *GitHubRepoReconciler) reconcileCollaborators(ctx context.Context) error
 		collaboratorRef.Username = strings.ToLower(collaboratorRef.Username)
 		log := log.WithValues("collaborator", collaboratorRef.Username)
 		log.V(1).Info("Processing collaborator", "role", collaboratorRef.Role)
+		if _, unresolved := unresolvedCollaborators[collaboratorRef.Username]; unresolved {
+			continue
+		}
 
 		desiredPermission := restPermissionFromRole(repositoryRole(collaboratorRef.Role))
 		currentPermission := existingCollaboratorsByName[collaboratorRef.Username]
@@ -96,6 +107,9 @@ func (r *GitHubRepoReconciler) reconcileCollaborators(ctx context.Context) error
 		}
 	}
 
+	if len(unresolvedLogins) > 0 {
+		return fmt.Errorf("could not determine the repository role of collaborators %s; they were left unchanged", strings.Join(unresolvedLogins, ", "))
+	}
 	log.V(1).Info("Successfully reconciled repository collaborators on GitHub")
 	return nil
 }

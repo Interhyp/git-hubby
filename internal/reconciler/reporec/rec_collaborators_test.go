@@ -476,6 +476,68 @@ var _ = Describe("ReconcileCollaborators", func() {
 		})
 	})
 
+	Context("when reconciling again after an update", func() {
+		BeforeEach(func() {
+			desiredCollaborators = []v1alpha1.RepositoryCollaboratorRole{{
+				Username: "alice",
+				Role:     "maintain",
+			}}
+			existingCollaborators = []*github.User{{
+				Login:    new("alice"),
+				RoleName: new("pull"),
+			}}
+		})
+
+		It("should make no further writes once the direct role matches", func() {
+			Expect(err).NotTo(HaveOccurred())
+			Expect(addCalls).To(HaveLen(1))
+
+			existingCollaborators = []*github.User{{Login: new("alice"), RoleName: new("maintain")}}
+			addCalls = nil
+			Expect(rec.reconcileCollaborators(ctx)).To(Succeed())
+			Expect(addCalls).To(BeEmpty())
+			Expect(removeCalls).To(BeEmpty())
+		})
+	})
+
+	Context("when a collaborator's repository role cannot be determined", func() {
+		BeforeEach(func() {
+			desiredCollaborators = []v1alpha1.RepositoryCollaboratorRole{
+				{Username: "alice", Role: "write"},
+				{Username: "carol", Role: "read"},
+			}
+			existingCollaborators = []*github.User{
+				{Login: new("alice")},
+				{Login: new("bob"), RoleName: new("pull")},
+			}
+		})
+
+		It("should leave the unknown collaborator unchanged while reconciling the others", func() {
+			Expect(addCalls).To(HaveLen(1))
+			Expect(addCalls[0].Username).To(Equal("carol"))
+			Expect(removeCalls).To(HaveLen(1))
+			Expect(removeCalls[0].Username).To(Equal("bob"))
+			Expect(err).To(MatchError(ContainSubstring("alice")))
+		})
+	})
+
+	Context("when a collaborator with an unknown role is absent from the desired list", func() {
+		BeforeEach(func() {
+			desiredCollaborators = []v1alpha1.RepositoryCollaboratorRole{}
+			existingCollaborators = []*github.User{
+				{Login: new("alice")},
+				{Login: new("bob"), RoleName: new("pull")},
+			}
+		})
+
+		It("should not remove the unknown collaborator", func() {
+			Expect(addCalls).To(BeEmpty())
+			Expect(removeCalls).To(HaveLen(1))
+			Expect(removeCalls[0].Username).To(Equal("bob"))
+			Expect(err).To(MatchError(ContainSubstring("alice")))
+		})
+	})
+
 	Context("when listing collaborators fails", func() {
 		BeforeEach(func() {
 			listErr = errors.New("list collaborators failed")
@@ -484,6 +546,8 @@ var _ = Describe("ReconcileCollaborators", func() {
 		It("should return the error", func() {
 			Expect(err).To(HaveOccurred())
 			Expect(err.Error()).To(ContainSubstring("list collaborators failed"))
+			Expect(addCalls).To(BeEmpty())
+			Expect(removeCalls).To(BeEmpty())
 		})
 	})
 
