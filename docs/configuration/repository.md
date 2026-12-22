@@ -166,7 +166,7 @@ Assign GitHub collaborators a repository role:
 | `admin` | Full access including settings and secrets |
 | Custom repository role | Any custom repository role defined by the organization |
 
-The `role` field accepts a built-in repository role name (`read`, `triage`, `moderate`, `write`, `maintain`, `admin`) or a custom repository role name defined by the organization. The built-in `read` and `write` roles are mapped to the legacy `pull` and `push` permissions expected by the GitHub REST API. If omitted, it defaults to `read`. The validation webhook rejects roles that are neither built-in nor existing custom repository roles in the organization.
+The `role` field accepts a built-in repository role name (`read`, `triage`, `moderate`, `write`, `maintain`, `admin`) or a custom repository role name defined by the organization. The built-in `read` and `write` roles are mapped to the legacy `pull` and `push` permissions expected by the GitHub REST API. If omitted, it defaults to `read`. The validation webhook rejects roles that are neither built-in nor existing custom repository roles in the organization. Each username may appear only once, compared case-insensitively.
 
 Collaborators who belong to the Organization are always reconciled.
 External collaborators are reconciled according to the `Organization.spec.allowExternalCollaborators` setting:
