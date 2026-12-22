@@ -458,7 +458,9 @@ func (g *GitHubClientWrapper) RemoveRepositoryTeam(ctx context.Context, org, slu
 }
 
 // GetRepositoryTeamRoleName reads the role name from the team's repository permission endpoint. The
-// repository team list reports only the legacy permission, which cannot identify custom roles.
+// repository team list reports only the legacy permission, which cannot identify custom roles. The
+// endpoint also considers access inherited through a parent team, so it cannot reliably determine
+// direct grants for nested teams.
 func (g *GitHubClientWrapper) GetRepositoryTeamRoleName(ctx context.Context, org, slug, owner, repo string) (string, error) {
 	result, response, err := g.client.Teams.IsTeamRepoBySlug(ctx, org, slug, owner, repo)
 	defer _closeBody(response)

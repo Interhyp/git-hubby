@@ -168,6 +168,7 @@ var _ = Describe("ReconcileTeams", func() {
 
 		It("should not change team assignments", func() {
 			Expect(err).NotTo(HaveOccurred())
+			Expect(teamRoleLookups).To(Equal(0))
 			Expect(addCalls).To(BeEmpty())
 			Expect(removeCalls).To(BeEmpty())
 		})
@@ -254,6 +255,7 @@ var _ = Describe("ReconcileTeams", func() {
 
 		It("should not update the team role", func() {
 			Expect(err).NotTo(HaveOccurred())
+			Expect(teamRoleLookups).To(Equal(0))
 			Expect(addCalls).To(BeEmpty())
 			Expect(removeCalls).To(BeEmpty())
 		})
@@ -274,28 +276,56 @@ var _ = Describe("ReconcileTeams", func() {
 
 		It("should match the custom role name case-insensitively", func() {
 			Expect(err).NotTo(HaveOccurred())
+			Expect(teamRoleLookups).To(Equal(1))
 			Expect(addCalls).To(BeEmpty())
 			Expect(removeCalls).To(BeEmpty())
 		})
 	})
 
-	Context("when a custom role shares the legacy permission of the desired built-in role", func() {
+	Context("when a nested team has a parent with a higher permission", func() {
 		BeforeEach(func() {
 			desiredTeams = []v1alpha1.RepositoryTeamRole{{
 				TeamRef: v1alpha1.TeamRef{Name: "platform-team"},
-				Role:    "read",
+				Role:    "write",
 			}}
 			repositoryTeams = []*github.Team{{
 				Slug:       new("platform-team"),
-				Permission: new("pull"),
+				Permission: new("push"),
+				Parent: &github.Team{
+					Slug:       new("parent-team"),
+					Permission: new("admin"),
+				},
 			}}
-			teamRoleNames = map[string]string{"platform-team": "labeler"}
 		})
 
-		It("should update the team to the desired built-in role", func() {
+		It("should use the direct list permission without an exact role lookup", func() {
 			Expect(err).NotTo(HaveOccurred())
-			Expect(addCalls).To(HaveLen(1))
-			Expect(addCalls[0].Permission).To(Equal("pull"))
+			Expect(teamRoleLookups).To(Equal(0))
+			Expect(addCalls).To(BeEmpty())
+			Expect(removeCalls).To(BeEmpty())
+		})
+	})
+
+	Context("when a nested team is configured with a custom repository role", func() {
+		BeforeEach(func() {
+			desiredTeams = []v1alpha1.RepositoryTeamRole{{
+				TeamRef: v1alpha1.TeamRef{Name: "platform-team"},
+				Role:    "Labeler",
+			}}
+			repositoryTeams = []*github.Team{{
+				Slug:       new("platform-team"),
+				Permission: new("push"),
+				Parent: &github.Team{
+					Slug: new("parent-team"),
+				},
+			}}
+		})
+
+		It("should leave the nested team unchanged and report the error", func() {
+			Expect(err).To(MatchError(ContainSubstring("nested")))
+			Expect(err).To(MatchError(ContainSubstring("platform-team")))
+			Expect(teamRoleLookups).To(Equal(0))
+			Expect(addCalls).To(BeEmpty())
 			Expect(removeCalls).To(BeEmpty())
 		})
 	})
@@ -309,18 +339,18 @@ var _ = Describe("ReconcileTeams", func() {
 			repositoryTeams = []*github.Team{{
 				Slug: new("platform-team"),
 			}}
-			teamRoleNames = map[string]string{"platform-team": "write"}
 		})
 
-		It("should resolve the exact role instead of assuming a match", func() {
-			Expect(err).NotTo(HaveOccurred())
-			Expect(teamRoleLookups).To(Equal(1))
+		It("should leave the team unchanged and report the error", func() {
+			Expect(err).To(MatchError(ContainSubstring("platform-team")))
+			Expect(err).To(MatchError(ContainSubstring("left unchanged")))
+			Expect(teamRoleLookups).To(Equal(0))
 			Expect(addCalls).To(BeEmpty())
 			Expect(removeCalls).To(BeEmpty())
 		})
 	})
 
-	Context("when GitHub does not report a team's repository role", func() {
+	Context("when the permission endpoint would not report a role name for a built-in role", func() {
 		BeforeEach(func() {
 			desiredTeams = []v1alpha1.RepositoryTeamRole{{
 				TeamRef: v1alpha1.TeamRef{Name: "platform-team"},
@@ -333,20 +363,20 @@ var _ = Describe("ReconcileTeams", func() {
 			teamRoleNames = map[string]string{"platform-team": ""}
 		})
 
-		It("should leave the unknown team unchanged, prune other teams, and report the error", func() {
+		It("should rely on the direct list permission and prune other teams", func() {
+			Expect(err).NotTo(HaveOccurred())
+			Expect(teamRoleLookups).To(Equal(0))
 			Expect(addCalls).To(BeEmpty())
 			Expect(removeCalls).To(HaveLen(1))
 			Expect(removeCalls[0].Slug).To(Equal("security-team"))
-			Expect(err).To(MatchError(ContainSubstring("platform-team")))
-			Expect(err).To(MatchError(ContainSubstring("left unchanged")))
 		})
 	})
 
-	Context("when reading a team's repository role fails", func() {
+	Context("when reading a custom role fails", func() {
 		BeforeEach(func() {
 			desiredTeams = []v1alpha1.RepositoryTeamRole{{
 				TeamRef: v1alpha1.TeamRef{Name: "platform-team"},
-				Role:    "write",
+				Role:    "Labeler",
 			}}
 			repositoryTeams = []*github.Team{{
 				Slug:       new("platform-team"),
@@ -356,6 +386,7 @@ var _ = Describe("ReconcileTeams", func() {
 		})
 
 		It("should leave the team unchanged and return the error", func() {
+			Expect(teamRoleLookups).To(Equal(1))
 			Expect(addCalls).To(BeEmpty())
 			Expect(removeCalls).To(BeEmpty())
 			Expect(err).To(MatchError(ContainSubstring("platform-team")))

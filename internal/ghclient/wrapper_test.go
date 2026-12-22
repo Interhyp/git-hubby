@@ -48,7 +48,7 @@ var _ = Describe("GitHubClientWrapper", func() {
 				Transport: graphQLTestTransport(func(req *http.Request) (*http.Response, error) {
 					requestedPath = req.URL.Path
 					return graphQLTestResponse(req, http.StatusOK, `[
-						{"slug":"platform","permission":"push","access_source":"direct"},
+						{"slug":"platform","permission":"push","access_source":"direct","parent":{"slug":"parent-team","permission":"admin"}},
 						{"slug":"legacy","permission":"pull"},
 						{"slug":"org-admins","permission":"admin","access_source":"organization"},
 						{"slug":"enterprise-team","permission":"pull","access_source":"enterprise"}
@@ -65,6 +65,9 @@ var _ = Describe("GitHubClientWrapper", func() {
 		Expect(requestedPath).To(Equal("/repos/org/repo/teams"))
 		Expect(teams).To(HaveLen(2))
 		Expect(teams[0].GetSlug()).To(Equal("platform"))
+		Expect(teams[0].GetPermission()).To(Equal("push"))
+		Expect(teams[0].GetParent()).NotTo(BeNil())
+		Expect(teams[0].GetParent().GetSlug()).To(Equal("parent-team"))
 		Expect(teams[1].GetSlug()).To(Equal("legacy"))
 	})
 

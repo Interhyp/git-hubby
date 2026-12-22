@@ -115,6 +115,8 @@ type GitHubClient interface {
 	RemoveRepositoryTeam(ctx context.Context, org, slug, owner, repo string) error
 	// GetRepositoryTeamRoleName returns the role name of the team's grant on the repository.
 	// It is empty when GitHub does not report one, in which case the grant cannot be compared.
+	// GitHub also considers access inherited through a parent team, so callers must not use it
+	// to determine direct grants for nested teams.
 	GetRepositoryTeamRoleName(ctx context.Context, org, slug, owner, repo string) (string, error)
 
 	// Repository collaborators operations

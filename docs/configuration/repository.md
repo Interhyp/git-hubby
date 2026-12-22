@@ -197,7 +197,7 @@ Only teams with a direct grant on the repository are managed. Teams that inherit
 
 If a referenced Team cannot be fetched, does not reference the repository's organization, or has not yet synced its slug to GitHub, the reconciliation reports an error. Existing team assignments are not removed until every referenced Team is resolved, while other referenced teams can still have their roles applied.
 
-A team's current role is read from its repository permission endpoint, so custom roles are compared by name. If GitHub does not report a team's role or the lookup fails, that team is left unchanged, other teams are still reconciled, and the reconciliation reports an error.
+For built-in roles, the direct permission reported by the repository team list is authoritative, so nested teams are compared without considering their parent team. Custom roles are compared by exact name through the repository permission endpoint. That endpoint also considers access inherited through a parent team, so custom repository roles on nested teams cannot be resolved reliably; such teams are left unchanged and reported as an error. If GitHub does not report a team's direct permission in the list, or a custom role lookup fails, that team is left unchanged, other teams are still reconciled, and the reconciliation reports an error.
 
 ### Webhooks
 

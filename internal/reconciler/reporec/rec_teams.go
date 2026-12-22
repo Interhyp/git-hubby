@@ -28,19 +28,27 @@ func (r *GitHubRepoReconciler) reconcileTeams(ctx context.Context) error {
 		return err
 	}
 
-	existingTeamPermissions := make(map[string]string)
+	type existingTeamState struct {
+		permission string
+		nested     bool
+	}
+	existingTeamsBySlug := make(map[string]existingTeamState)
 	teamsToDelete := make(map[string]string)
 	for _, team := range existingTeams {
 		if team == nil || team.Slug == nil {
 			continue
 		}
 		slug := team.GetSlug()
-		existingTeamPermissions[slug] = team.GetPermission()
+		existingTeamsBySlug[slug] = existingTeamState{
+			permission: team.GetPermission(),
+			nested:     team.GetParent() != nil,
+		}
 		teamsToDelete[slug] = slug
 	}
 
 	var errs []error
 	var unresolvedTeams []string
+	var nestedCustomTeams []string
 	for _, desiredTeam := range r.Kubernetes.Resource.Spec.Teams {
 		var team v1alpha1.Team
 		if err := r.Kubernetes.Client.Get(ctx, client.ObjectKey{
@@ -67,15 +75,25 @@ func (r *GitHubRepoReconciler) reconcileTeams(ctx context.Context) error {
 
 		desiredRole := mapper.NormalizeRepositoryRole(desiredTeam.Role)
 		desiredPermission := mapper.RestPermissionFromRole(desiredRole)
-		if existingPermission, exists := existingTeamPermissions[slug]; exists {
-			currentPermission := ""
-			if mapper.IsBuiltInRepositoryRole(desiredRole) && existingPermission != "" {
-				currentPermission = mapper.RestPermissionFromRole(existingPermission)
-			}
-			// A matching built-in list permission may still belong to a custom role with the same
-			// legacy permission, so resolve the exact role. A differing built-in permission is
-			// sufficient to know the grant must be updated without an extra API call.
-			if currentPermission == "" || strings.EqualFold(currentPermission, desiredPermission) {
+		if existingTeam, exists := existingTeamsBySlug[slug]; exists {
+			var currentPermission string
+			if mapper.IsBuiltInRepositoryRole(desiredRole) {
+				if existingTeam.permission == "" {
+					log.Info("WARNING: Repository permission of team missing from list response, leaving it unchanged", "teamSlug", slug)
+					unresolvedTeams = append(unresolvedTeams, slug)
+					delete(teamsToDelete, slug)
+					continue
+				}
+				currentPermission = mapper.RestPermissionFromRole(existingTeam.permission)
+			} else {
+				// IsTeamRepoBySlug also considers access inherited through a parent team. For nested
+				// teams the direct grant cannot be isolated reliably, so leave the team unchanged.
+				if existingTeam.nested {
+					log.Info("WARNING: Repository role of nested team could not be determined for custom role, leaving it unchanged", "teamSlug", slug, "role", desiredRole)
+					nestedCustomTeams = append(nestedCustomTeams, slug)
+					delete(teamsToDelete, slug)
+					continue
+				}
 				currentRole, err := r.GitHub.Client.GetRepositoryTeamRoleName(ctx, r.GitHub.Resource.Owner, slug, r.GitHub.Resource.Owner, r.GitHub.Resource.Name)
 				if err != nil {
 					log.Error(err, "failed to read repository role of team", "teamSlug", slug)
@@ -105,14 +123,17 @@ func (r *GitHubRepoReconciler) reconcileTeams(ctx context.Context) error {
 		delete(teamsToDelete, slug)
 	}
 
-	var unresolvedErr error
+	var unresolvedErrs []error
 	if len(unresolvedTeams) > 0 {
-		unresolvedErr = fmt.Errorf("could not determine the repository role of teams %s; they were left unchanged", strings.Join(unresolvedTeams, ", "))
+		unresolvedErrs = append(unresolvedErrs, fmt.Errorf("could not determine the repository role of teams %s; they were left unchanged", strings.Join(unresolvedTeams, ", ")))
+	}
+	if len(nestedCustomTeams) > 0 {
+		unresolvedErrs = append(unresolvedErrs, fmt.Errorf("cannot determine the direct repository role of nested teams %s for custom roles; they were left unchanged", strings.Join(nestedCustomTeams, ", ")))
 	}
 
 	// Preserve existing access until every referenced Team is resolved; an unresolved Team could match any existing slug.
 	if len(errs) > 0 {
-		return errors.Join(append(errs, unresolvedErr)...)
+		return errors.Join(append(errs, unresolvedErrs...)...)
 	}
 
 	for _, slug := range teamsToDelete {
@@ -123,8 +144,8 @@ func (r *GitHubRepoReconciler) reconcileTeams(ctx context.Context) error {
 		}
 	}
 
-	if unresolvedErr != nil {
-		return unresolvedErr
+	if len(unresolvedErrs) > 0 {
+		return errors.Join(unresolvedErrs...)
 	}
 	log.V(1).Info("Successfully reconciled repository teams on GitHub")
 	return nil
