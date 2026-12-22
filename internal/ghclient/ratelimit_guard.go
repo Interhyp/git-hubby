@@ -149,9 +149,7 @@ func (g *secondaryRateLimitGuard) RoundTrip(req *http.Request) (*http.Response, 
 		}
 	}
 	resp, err := g.inner.RoundTrip(req)
-	if err != nil || resp == nil || resp.Body == nil || g.registry == nil ||
-		(resp.StatusCode != http.StatusForbidden && resp.StatusCode != http.StatusTooManyRequests) ||
-		resp.Header.Get("X-RateLimit-Remaining") == "0" {
+	if err != nil || resp == nil || resp.Body == nil || g.registry == nil || !mayBeSecondaryRateLimit(resp) {
 		return resp, err
 	}
 	// Detect here rather than with the library's secondary limiter: that limiter retries immediately
@@ -162,25 +160,42 @@ func (g *secondaryRateLimitGuard) RoundTrip(req *http.Request) (*http.Response, 
 		return nil, fmt.Errorf("read GitHub rate-limit response: %w", err)
 	}
 	var limit github_secondary_ratelimit.SecondaryRateLimitBody
-	if json.Unmarshal(body, &limit) != nil || !limit.IsSecondaryRateLimit() {
+	deadline, ok := time.Time{}, false
+	if json.Unmarshal(body, &limit) == nil {
+		deadline, ok = SecondaryRateLimitDeadline(resp, limit.Message, limit.DocumentURL, time.Now())
+	}
+	if !ok {
 		resp.Body = io.NopCloser(bytes.NewReader(body))
 		return resp, nil
 	}
 	// The error replaces the response, so every secondary limit reaches callers as one error type.
-	until := g.recordCooldown(req, resp, secondaryLimitDeadline(resp.Header, time.Now()))
+	until := g.recordCooldown(req, resp, deadline)
 	return nil, &RateLimitedError{ResetTime: until}
 }
 
-// secondaryLimitDeadline returns when a secondary rate limit ends: Retry-After, else a future
-// X-RateLimit-Reset, else one minute, the wait GitHub recommends when it gives no retry time.
-func secondaryLimitDeadline(header http.Header, now time.Time) time.Time {
-	if seconds, err := strconv.ParseInt(header.Get("Retry-After"), 10, 64); err == nil && seconds > 0 {
-		return now.Add(time.Duration(seconds) * time.Second)
+// mayBeSecondaryRateLimit reports whether resp has the status and headers of a secondary rate limit. Only the
+// message of the response body tells whether it is one, see SecondaryRateLimitDeadline.
+func mayBeSecondaryRateLimit(resp *http.Response) bool {
+	return (resp.StatusCode == http.StatusForbidden || resp.StatusCode == http.StatusTooManyRequests) &&
+		resp.Header.Get("X-RateLimit-Remaining") != "0"
+}
+
+// SecondaryRateLimitDeadline returns when the GitHub secondary rate limit signalled by resp ends, and false if resp is
+// no secondary rate limit. message and documentationURL are the fields of the response body. The deadline is
+// Retry-After, else a future X-RateLimit-Reset, else one minute, the wait GitHub recommends when it gives no retry
+// time. It does not include the registry's grace period.
+func SecondaryRateLimitDeadline(resp *http.Response, message, documentationURL string, now time.Time) (time.Time, bool) {
+	if resp == nil || !mayBeSecondaryRateLimit(resp) ||
+		!(github_secondary_ratelimit.SecondaryRateLimitBody{Message: message, DocumentURL: documentationURL}).IsSecondaryRateLimit() {
+		return time.Time{}, false
 	}
-	if epoch, err := strconv.ParseInt(header.Get("X-RateLimit-Reset"), 10, 64); err == nil && time.Unix(epoch, 0).After(now) {
-		return time.Unix(epoch, 0)
+	if seconds, err := strconv.ParseInt(resp.Header.Get("Retry-After"), 10, 64); err == nil && seconds > 0 {
+		return now.Add(time.Duration(seconds) * time.Second), true
 	}
-	return now.Add(time.Minute)
+	if epoch, err := strconv.ParseInt(resp.Header.Get("X-RateLimit-Reset"), 10, 64); err == nil && time.Unix(epoch, 0).After(now) {
+		return time.Unix(epoch, 0), true
+	}
+	return now.Add(time.Minute), true
 }
 
 // recordCooldown stores a secondary rate limit in the registry and returns the effective deadline, which

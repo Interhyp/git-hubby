@@ -4,8 +4,6 @@ import (
 	"context"
 	"errors"
 	"math/rand/v2"
-	"net/http"
-	"strconv"
 	"time"
 
 	"github.com/Interhyp/git-hubby/internal/config"
@@ -13,7 +11,6 @@ import (
 	"github.com/Interhyp/git-hubby/internal/reconciler"
 	"github.com/Interhyp/git-hubby/internal/reconciler/spreading"
 	"github.com/gofri/go-github-ratelimit/v2/github_ratelimit/github_primary_ratelimit"
-	"github.com/gofri/go-github-ratelimit/v2/github_ratelimit/github_secondary_ratelimit"
 	"github.com/google/go-github/v93/github"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	ctrl "sigs.k8s.io/controller-runtime"
@@ -182,7 +179,7 @@ func (p *RequeuePolicy) OnReconcileError(ctx context.Context, err error) (ctrl.R
 
 // secondaryRateLimitWait returns how long to wait after a GitHub secondary rate limit error, and false for other errors.
 // go-github returns *github.AbuseRateLimitError only for some documentation URLs, so a message-only secondary limit
-// arrives as *github.ErrorResponse. It is matched like the ghclient guard does, and waits as the guard's cooldown does.
+// arrives as *github.ErrorResponse. It is matched and waited for like the ghclient guard does.
 func secondaryRateLimitWait(err error) (time.Duration, bool) {
 	if abuseErr, ok := errors.AsType[*github.AbuseRateLimitError](err); ok {
 		if abuseErr.RetryAfter != nil && *abuseErr.RetryAfter > 0 {
@@ -191,20 +188,15 @@ func secondaryRateLimitWait(err error) (time.Duration, bool) {
 		return time.Minute, true
 	}
 	response, ok := errors.AsType[*github.ErrorResponse](err)
-	if !ok || response.Response == nil ||
-		(response.Response.StatusCode != http.StatusForbidden && response.Response.StatusCode != http.StatusTooManyRequests) ||
-		response.Response.Header.Get("X-RateLimit-Remaining") == "0" ||
-		!(github_secondary_ratelimit.SecondaryRateLimitBody{Message: response.Message, DocumentURL: response.DocumentationURL}).IsSecondaryRateLimit() {
+	if !ok {
 		return 0, false
 	}
-	headers := response.Response.Header
-	if seconds, err := strconv.ParseInt(headers.Get("Retry-After"), 10, 64); err == nil && seconds > 0 {
-		return time.Duration(seconds) * time.Second, true
+	now := time.Now()
+	deadline, ok := ghclient.SecondaryRateLimitDeadline(response.Response, response.Message, response.DocumentationURL, now)
+	if !ok {
+		return 0, false
 	}
-	if epoch, err := strconv.ParseInt(headers.Get("X-RateLimit-Reset"), 10, 64); err == nil && time.Unix(epoch, 0).After(time.Now()) {
-		return time.Until(time.Unix(epoch, 0)), true
-	}
-	return time.Minute, true
+	return deadline.Sub(now), true
 }
 
 // userActionRequeue returns the requeue reason and interval for errors requiring user action, see OnReconcileError.
