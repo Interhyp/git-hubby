@@ -92,6 +92,11 @@ func (r *GitHubRepoReconciler) reconcileCollaborators(ctx context.Context) error
 				delete(collaboratorsToDelete, collaboratorRef.Username)
 				continue
 			}
+			if _, exists := existingCollaboratorsByName[collaboratorRef.Username]; exists {
+				log.V(1).Info("Updating repository collaborator", "currentPermission", currentPermission, "permission", desiredPermission)
+			} else {
+				log.V(1).Info("Adding repository collaborator", "permission", desiredPermission)
+			}
 			if err := r.GitHub.Client.AddRepositoryCollaborator(ctx, r.GitHub.Resource.Owner, r.GitHub.Resource.Name, collaboratorRef.Username, desiredPermission); err != nil {
 				log.Error(err, "failed to add or update repository collaborator", "username", collaboratorRef.Username, "permission", desiredPermission)
 				return err
@@ -101,6 +106,7 @@ func (r *GitHubRepoReconciler) reconcileCollaborators(ctx context.Context) error
 	}
 
 	for _, username := range collaboratorsToDelete {
+		log.V(1).Info("Removing repository collaborator", "collaborator", username)
 		if err := r.GitHub.Client.RemoveRepositoryCollaborator(ctx, r.GitHub.Resource.Owner, r.GitHub.Resource.Name, username); err != nil {
 			log.Error(err, "failed to remove repository collaborator", "username", username)
 			return err

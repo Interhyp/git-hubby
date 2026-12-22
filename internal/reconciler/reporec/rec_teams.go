@@ -68,6 +68,11 @@ func (r *GitHubRepoReconciler) reconcileTeams(ctx context.Context) error {
 			delete(teamsToDelete, slug)
 			continue
 		}
+		if exists {
+			log.V(1).Info("Updating repository team permission", "teamSlug", slug, "currentPermission", currentPermission, "permission", desiredPermission)
+		} else {
+			log.V(1).Info("Adding repository team permission", "teamSlug", slug, "permission", desiredPermission)
+		}
 
 		if err := r.GitHub.Client.AddRepositoryTeam(ctx, r.GitHub.Resource.Owner, slug, r.GitHub.Resource.Owner, r.GitHub.Resource.Name, desiredPermission); err != nil {
 			log.Error(err, "failed to add or update team permission on repository", "teamSlug", slug, "permission", desiredPermission)
@@ -82,6 +87,7 @@ func (r *GitHubRepoReconciler) reconcileTeams(ctx context.Context) error {
 	}
 
 	for _, slug := range teamsToDelete {
+		log.V(1).Info("Removing repository team", "teamSlug", slug)
 		if err := r.GitHub.Client.RemoveRepositoryTeam(ctx, r.GitHub.Resource.Owner, slug, r.GitHub.Resource.Owner, r.GitHub.Resource.Name); err != nil {
 			log.Error(err, "failed to remove team from repository", "teamSlug", slug)
 			return err
