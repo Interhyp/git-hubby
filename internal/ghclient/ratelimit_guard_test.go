@@ -265,3 +265,43 @@ var _ = Describe("CachingGitHubClientFactory.checkRateLimit", func() {
 		Expect(rateErr.ResetTime).To(BeTemporally("~", time.Now().Add(time.Minute+ratelimit.DefaultResetGracePeriod), 2*time.Second))
 	})
 })
+
+var _ = Describe("SecondaryRateLimitDeadline", func() {
+	const message = "You have exceeded a secondary rate limit"
+	now := time.Unix(1_800_000_000, 0)
+
+	response := func(status int, headers map[string]string) *http.Response {
+		resp := &http.Response{StatusCode: status, Header: http.Header{}}
+		for k, v := range headers {
+			resp.Header.Set(k, v)
+		}
+		return resp
+	}
+
+	DescribeTable("returns the end of a secondary rate limit",
+		func(resp *http.Response, expected time.Time) {
+			deadline, ok := SecondaryRateLimitDeadline(resp, message, "", now)
+			Expect(ok).To(BeTrue())
+			Expect(deadline).To(Equal(expected))
+		},
+		Entry("from Retry-After", response(http.StatusForbidden, map[string]string{"Retry-After": "90"}), now.Add(90*time.Second)),
+		Entry("from a future X-RateLimit-Reset", response(http.StatusTooManyRequests, map[string]string{
+			"X-RateLimit-Remaining": "100", "X-RateLimit-Reset": fmt.Sprint(now.Add(2 * time.Minute).Unix()),
+		}), now.Add(2*time.Minute)),
+		Entry("one minute for a past X-RateLimit-Reset", response(http.StatusForbidden, map[string]string{
+			"X-RateLimit-Reset": fmt.Sprint(now.Add(-time.Hour).Unix()),
+		}), now.Add(time.Minute)),
+		Entry("one minute without headers", response(http.StatusForbidden, nil), now.Add(time.Minute)),
+	)
+
+	DescribeTable("rejects responses that are no secondary rate limit",
+		func(resp *http.Response, message string) {
+			_, ok := SecondaryRateLimitDeadline(resp, message, "", now)
+			Expect(ok).To(BeFalse())
+		},
+		Entry("nil response", nil, message),
+		Entry("other status", response(http.StatusInternalServerError, nil), message),
+		Entry("primary rate limit", response(http.StatusForbidden, map[string]string{"X-RateLimit-Remaining": "0"}), message),
+		Entry("other forbidden message", response(http.StatusForbidden, nil), "Resource not accessible"),
+	)
+})
