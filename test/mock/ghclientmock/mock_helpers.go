@@ -214,6 +214,7 @@ func (m *MockGitHubClientWrapper) Reset() {
 	m.GetDefaultCodeSecurityConfigurationsForOrgFunc = nil
 	m.GetTeamBySlugFunc = nil
 	m.GetRoleByNameFunc = nil
+	m.GetAllCustomRepositoryRolesFunc = nil
 	m.GetActionsPermissionsForOrgFunc = nil
 	m.SetActionsPermissionsForOrgFunc = nil
 	m.GetActionsRetentionForOrgFunc = nil

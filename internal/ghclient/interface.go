@@ -131,6 +131,7 @@ type GitHubClient interface {
 
 	// Roles operations
 	GetRoleByName(ctx context.Context, org string, roleName string) (*github.CustomOrgRole, error)
+	GetAllCustomRepositoryRoles(ctx context.Context, org string) ([]*github.CustomRepoRoles, error)
 
 	// Actions permissions
 	GetActionsPermissionsForOrg(ctx context.Context, org string) (*github.ActionsPermissions, error)

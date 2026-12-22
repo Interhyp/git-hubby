@@ -4,7 +4,9 @@ import (
 	"context"
 	baseerrors "errors"
 	"fmt"
+	"maps"
 	"regexp"
+	"slices"
 	"strings"
 	"text/template"
 
@@ -119,12 +121,105 @@ func (v *RepositoryValidator) validateRepository(ctx context.Context, repo *gith
 	// TODO end of external requests
 
 	allErrs = append(allErrs, validateCustomPropertyValuesHaveCorrectTypes(customPropertyDefinitions, repo.Spec.CustomProperties, field.NewPath("spec").Child("customProperties"))...)
+	roleErrs, err := validateRepositoryRoles(ctx, repo, githubClient, org.GetLogin())
+	if err != nil {
+		return err
+	}
+	allErrs = append(allErrs, roleErrs...)
 	if len(allErrs) == 0 {
 		return nil
 	}
 	return errors.NewInvalid(
 		repo.GroupVersionKind().GroupKind(),
 		repo.Name, allErrs)
+}
+
+const defaultRepositoryRole = "read"
+
+var builtInRepositoryRoles = []string{"admin", "maintain", "moderate", "read", "triage", "write"}
+
+type repositoryRoleReference struct {
+	path *field.Path
+	role string
+}
+
+// validateRepositoryRoles checks that every configured team and collaborator role is either a
+// built-in GitHub repository role or an existing custom repository role in the organization.
+func validateRepositoryRoles(ctx context.Context, repo *githubv1alpha1.Repository, githubClient ghclient.GitHubClient, organization string) (field.ErrorList, error) {
+	specPath := field.NewPath("spec")
+	var customRoleReferences []repositoryRoleReference
+	for i, team := range repo.Spec.Teams {
+		role := normalizeRepositoryRole(team.Role)
+		if isBuiltInRepositoryRole(role) {
+			continue
+		}
+		customRoleReferences = append(customRoleReferences, repositoryRoleReference{
+			path: specPath.Child("teams").Index(i).Child("role"),
+			role: role,
+		})
+	}
+	for i, collaborator := range repo.Spec.Collaborators {
+		role := normalizeRepositoryRole(collaborator.Role)
+		if isBuiltInRepositoryRole(role) {
+			continue
+		}
+		customRoleReferences = append(customRoleReferences, repositoryRoleReference{
+			path: specPath.Child("collaborators").Index(i).Child("role"),
+			role: role,
+		})
+	}
+	if len(customRoleReferences) == 0 {
+		return nil, nil
+	}
+
+	customRoles, err := githubClient.GetAllCustomRepositoryRoles(ctx, organization)
+	if err != nil {
+		return nil, fmt.Errorf("failed to fetch custom repository roles for GitHub organization %s during validation of repository %s: %w", organization, repo.Name, err)
+	}
+	customRoleNamesByKey := make(map[string]string)
+	for _, role := range customRoles {
+		if role == nil || role.Name == nil {
+			continue
+		}
+		name := strings.TrimSpace(*role.Name)
+		if name == "" {
+			continue
+		}
+		customRoleNamesByKey[strings.ToLower(name)] = name
+	}
+
+	supportedValuesByKey := make(map[string]string)
+	for _, role := range builtInRepositoryRoles {
+		supportedValuesByKey[role] = role
+	}
+	maps.Copy(supportedValuesByKey, customRoleNamesByKey)
+	supportedValues := make([]string, 0, len(supportedValuesByKey))
+	for _, name := range supportedValuesByKey {
+		supportedValues = append(supportedValues, name)
+	}
+	slices.Sort(supportedValues)
+
+	var errs field.ErrorList
+	for _, reference := range customRoleReferences {
+		if _, exists := customRoleNamesByKey[strings.ToLower(reference.role)]; exists {
+			continue
+		}
+		errs = append(errs, field.NotSupported(reference.path, reference.role, supportedValues))
+	}
+	return errs, nil
+}
+
+func normalizeRepositoryRole(role string) string {
+	role = strings.TrimSpace(role)
+	if role == "" {
+		return defaultRepositoryRole
+	}
+	return role
+}
+
+func isBuiltInRepositoryRole(role string) bool {
+	role = strings.ToLower(strings.TrimSpace(role))
+	return slices.Contains(builtInRepositoryRoles, role)
 }
 
 // validateInlinePresets validates inline webhooks and webhook ignores. It needs no client lookups.

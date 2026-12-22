@@ -152,6 +152,7 @@ type MockGitHubClientWrapper struct {
 	AddOrgRoleAssignmentForTeamFunc    func(ctx context.Context, org string, slug string, role int64) error
 	RemoveOrgRoleAssignmentForTeamFunc func(ctx context.Context, org string, slug string, roleID int64) error
 	GetAllOrgRolesFunc                 func(ctx context.Context, org string) ([]*github.CustomOrgRole, error)
+	GetAllCustomRepositoryRolesFunc    func(ctx context.Context, org string) ([]*github.CustomRepoRoles, error)
 
 	// Apps mocks
 	GetGitHubAppsInstallationsFunc func(ctx context.Context, org string) ([]*github.Installation, error)

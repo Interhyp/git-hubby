@@ -136,6 +136,17 @@ func (m *MockGitHubClientWrapper) GetAllOrgRoles(ctx context.Context, org string
 	// Default implementation
 	return nil, nil
 }
+
+func (m *MockGitHubClientWrapper) GetAllCustomRepositoryRoles(ctx context.Context, org string) ([]*github.CustomRepoRoles, error) {
+	m.recordRoleCall(RoleCall{Method: "GetAllCustomRepositoryRoles", Org: org})
+
+	if m.GetAllCustomRepositoryRolesFunc != nil {
+		return m.GetAllCustomRepositoryRolesFunc(ctx, org)
+	}
+
+	// Default implementation
+	return nil, nil
+}
 func (m *MockGitHubClientWrapper) GetGitHubAppsInstallations(ctx context.Context, org string) ([]*github.Installation, error) {
 	m.recordAppsCall(AppsCall{Method: "GetGitHubAppsInstallations", Org: org})
 

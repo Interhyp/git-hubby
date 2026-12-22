@@ -745,6 +745,18 @@ func (g *GitHubClientWrapper) GetRoleByName(ctx context.Context, org string, rol
 	return nil, fmt.Errorf("failed to find role named %s in organization %s", roleName, org)
 }
 
+func (g *GitHubClientWrapper) GetAllCustomRepositoryRoles(ctx context.Context, org string) ([]*github.CustomRepoRoles, error) {
+	roles, response, err := g.client.Organizations.ListCustomRepoRoles(ctx, org)
+	defer _closeBody(response)
+	if err != nil {
+		return nil, _handleErrorResponse(response, err)
+	}
+	if roles == nil {
+		return nil, nil
+	}
+	return roles.CustomRepoRoles, nil
+}
+
 // Actions permissions
 func (g *GitHubClientWrapper) GetActionsPermissionsForOrg(ctx context.Context, org string) (*github.ActionsPermissions, error) {
 	result, response, err := g.client.Actions.GetActionsPermissions(ctx, org)
