@@ -17,7 +17,7 @@ import (
 	"github.com/Interhyp/git-hubby/internal/ratelimit"
 	"github.com/gofri/go-github-pagination/githubpagination"
 	"github.com/gofri/go-github-ratelimit/v2/github_ratelimit/github_secondary_ratelimit"
-	"github.com/google/go-github/v93/github"
+	"github.com/google/go-github/v94/github"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	"github.com/shurcooL/githubv4"

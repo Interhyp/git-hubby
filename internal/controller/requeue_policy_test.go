@@ -17,7 +17,7 @@ import (
 	"github.com/Interhyp/git-hubby/internal/reconciler/spreading"
 	"github.com/go-logr/logr/funcr"
 	"github.com/gofri/go-github-ratelimit/v2/github_ratelimit/github_primary_ratelimit"
-	"github.com/google/go-github/v93/github"
+	"github.com/google/go-github/v94/github"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"

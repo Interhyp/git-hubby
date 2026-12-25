@@ -7,7 +7,7 @@ import (
 
 	"github.com/Interhyp/git-hubby/api/v1alpha1"
 	"github.com/Interhyp/git-hubby/internal/ghclient"
-	"github.com/google/go-github/v93/github"
+	"github.com/google/go-github/v94/github"
 )
 
 // UnresolvableReferenceError is returned when a slug/name reference cannot be resolved because the referenced team,
