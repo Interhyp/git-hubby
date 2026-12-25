@@ -9,7 +9,7 @@ import (
 	"github.com/Interhyp/git-hubby/internal/ratelimit"
 	"github.com/bradleyfalzon/ghinstallation/v2"
 	"github.com/gofri/go-github-pagination/githubpagination"
-	"github.com/google/go-github/v93/github"
+	"github.com/google/go-github/v94/github"
 	"github.com/shurcooL/githubv4"
 )
 

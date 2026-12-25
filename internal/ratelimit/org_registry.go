@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/Interhyp/git-hubby/internal/config"
-	"github.com/google/go-github/v93/github"
+	"github.com/google/go-github/v94/github"
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
 )
 

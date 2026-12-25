@@ -13,7 +13,7 @@ import (
 
 	"github.com/Interhyp/git-hubby/internal/ratelimit"
 	"github.com/gofri/go-github-ratelimit/v2/github_ratelimit/github_secondary_ratelimit"
-	"github.com/google/go-github/v93/github"
+	"github.com/google/go-github/v94/github"
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
 )
 

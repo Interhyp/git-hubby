@@ -5,7 +5,7 @@ import (
 	"errors"
 
 	"github.com/Interhyp/git-hubby/test/mock/ghclientmock"
-	gogithub "github.com/google/go-github/v93/github"
+	gogithub "github.com/google/go-github/v94/github"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	"k8s.io/apimachinery/pkg/runtime"
