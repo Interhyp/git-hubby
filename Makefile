@@ -82,6 +82,11 @@ bench: setup-envtest ## Run performance benchmarks: tier 1 (mappers, cache) + ti
 bench-fake: ## Run only the fake-client and pure-Go benchmarks (no envtest binaries needed)
 	go test ./test/perf/... -run '^$$' -skip 'Envtest' -bench . -benchmem -benchtime=1s -timeout 10m
 
+.PHONY: bench-latency
+bench-latency: ## Run reconcile benchmarks with simulated GitHub latency per mocked call (LATENCY_MS, default 50)
+	PERF_REMOTE_LATENCY_MS=$(or $(LATENCY_MS),50) \
+		go test ./test/perf/... -run '^$$' -skip 'Envtest' -bench 'Reconcile' -benchmem -benchtime=10x -timeout 10m
+
 # TODO(user): To use a different vendor for e2e tests, modify the setup under 'tests/e2e'.
 # The default setup assumes Kind is pre-installed and builds/loads the Manager Docker image locally.
 # kubectl kuberc is disabled by default for test isolation; enable with:
