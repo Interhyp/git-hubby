@@ -26,16 +26,6 @@
       ],
       "depNameTemplate": "kubernetes-sigs/kind",
       "datasourceTemplate": "github-releases"
-    },
-    {
-      "customType": "regex",
-      "description": "cert-manager version installed by the e2e suite",
-      "managerFilePatterns": ["/^test/utils/utils\\.go$/"],
-      "matchStrings": [
-        "certmanagerVersion = \"(?<currentValue>v\\d+\\.\\d+\\.\\d+)\""
-      ],
-      "depNameTemplate": "cert-manager/cert-manager",
-      "datasourceTemplate": "github-releases"
     }
   ],
   "packageRules": [
@@ -81,7 +71,7 @@
     {
       "description": "E2E tool version bumps are CI changes",
       "matchManagers": ["custom.regex"],
-      "matchPackageNames": ["kubernetes-sigs/kind", "cert-manager/cert-manager"],
+      "matchPackageNames": ["kubernetes-sigs/kind"],
       "semanticCommitType": "ci"
     },
     {
