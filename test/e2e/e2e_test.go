@@ -9,6 +9,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
+	"strings"
 	"time"
 
 	. "github.com/onsi/ginkgo/v2"
@@ -280,8 +282,39 @@ var _ = Describe("Manager", Ordered, func() {
 
 		// +kubebuilder:scaffold:e2e-webhooks-checks
 
-		// TODO: Add e2e specs for the sample custom resources once the manifests
-		// in config/samples are valid against the current CRD schemas.
+		It("should accept the sample custom resources", func() {
+			By("resolving the repository root")
+			_, thisFile, _, ok := runtime.Caller(0)
+			Expect(ok).To(BeTrue(), "failed to resolve the path of this test file")
+			repoRoot := filepath.Dir(filepath.Dir(filepath.Dir(thisFile)))
+
+			By("applying the sample custom resources")
+			cmd := exec.Command("kubectl", "apply", "-k", "config/samples", "-n", namespace)
+			cmd.Dir = repoRoot
+			output, err := utils.Run(cmd)
+			Expect(err).NotTo(HaveOccurred(), "Failed to apply the sample custom resources: %s", output)
+
+			By("verifying that all sample resources were accepted")
+			sampleResources := []string{
+				"organizations",
+				"repositories",
+				"teams",
+				"rulesetpresets",
+				"webhookpresets",
+				"webhookignorepresets",
+				"autolinkspresets",
+				"codesecurityconfigurations",
+			}
+			for _, resource := range sampleResources {
+				resource := resource
+				Eventually(func(g Gomega) {
+					cmd := exec.Command("kubectl", "get", resource, "-n", namespace, "-o", "name")
+					output, err := utils.Run(cmd)
+					g.Expect(err).NotTo(HaveOccurred(), "expected %s samples to exist", resource)
+					g.Expect(strings.TrimSpace(output)).NotTo(BeEmpty(), "expected %s samples to exist", resource)
+				}).Should(Succeed(), "sample %s resources were not accepted", resource)
+			}
+		})
 	})
 })
 

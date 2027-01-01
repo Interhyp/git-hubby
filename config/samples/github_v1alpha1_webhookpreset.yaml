@@ -7,8 +7,14 @@ metadata:
   name: webhookpreset-sample
 spec:
   payloadUrl: "https://api.example.com/webhooks/github"
-  secret: "my-webhook-secret-token"
-  contentType: "application/json"  # Optional: json or form (defaults to json)
+  # Reference to a Kubernetes Secret containing the webhook secret value.
+  # The Secret must reside in the same namespace as this WebhookPreset
+  # (or in the namespace given via spec.secret.namespace).
+  secret:
+    name: webhookpreset-sample-secret
+    key: webhook-token
+  # Optional: json or form (defaults to form)
+  contentType: json
   active: true
   events:
     - "push"

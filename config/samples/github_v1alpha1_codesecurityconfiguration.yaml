@@ -6,4 +6,10 @@ metadata:
     app.kubernetes.io/managed-by: kustomize
   name: codesecurityconfiguration-sample
 spec:
-  # TODO(user): Add fields here
+  name: sample-code-security
+  description: "Sample code security configuration for the sample organization"
+  secretScanning: enabled
+  secretScanningPushProtection: enabled
+  dependencyGraph: enabled
+  dependabotAlerts: enabled
+  defaultForNewRepos: private_and_internal

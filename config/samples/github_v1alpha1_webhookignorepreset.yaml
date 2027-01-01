@@ -6,4 +6,5 @@ metadata:
     app.kubernetes.io/managed-by: kustomize
   name: webhookignorepreset-sample
 spec:
-  # TODO(user): Add fields here
+  # Incoming webhooks whose URL matches this regular expression are ignored.
+  ignoreURLRegex: "^https://legacy\\.example\\.com/.*"

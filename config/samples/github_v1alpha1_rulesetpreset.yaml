@@ -20,7 +20,7 @@ spec:
         - refs/heads/main
         - refs/heads/master
       exclude:
-        - feature/*
+        - refs/heads/feature/*
   
   # Bypass actors who can bypass these rules
   bypassActors:
@@ -51,14 +51,9 @@ spec:
     # Require signed commits
     requiredSignatures: false
     
-    # Required deployment environments
-    requiredDeployments:
-      requiredDeploymentEnvironments:
-        - production
-        - staging
-    
     # Pull request requirements
     pullRequest:
+      allowedMergeMethods: ["squash", "merge", "rebase"]
       dismissStaleReviewsOnPush: true
       requireCodeOwnerReviews: true
       requireLastPushApproval: false
@@ -67,12 +62,12 @@ spec:
     
     # Required status checks
     requiredStatusChecks:
-      requiredStatusChecks:
+      checks:
         - context: continuous-integration/jenkins/pr-merge
           integrationId: 15368
         - context: security/codeql
         - context: ci/build
-      strictRequiredStatusChecksPolicy: true
+      strictPolicy: true
     
     # Commit message pattern
     commitMessagePattern:
