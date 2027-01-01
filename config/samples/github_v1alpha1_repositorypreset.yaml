@@ -1,0 +1,21 @@
+apiVersion: github.interhyp.de/v1alpha1
+kind: RepositoryPreset
+metadata:
+  labels:
+    app.kubernetes.io/name: git-hubby
+    app.kubernetes.io/managed-by: kustomize
+  name: repositorypreset-sample
+spec:
+  # A RepositoryPreset bundles preset references so that repositories sharing the same
+  # configuration only need a single reference (spec.repositoryPresetRef) instead of
+  # listing every preset individually. The operator reconciles the union of the presets
+  # referenced here and the presets referenced (or defined inline) by each Repository
+  # using this RepositoryPreset.
+  rulesetPresets:
+    - name: rulesetpreset-sample
+  webhookPresets:
+    - name: webhookpreset-sample
+  webhookIgnorePresets:
+    - name: webhookignorepreset-sample
+  autolinksPresets:
+    - name: autolinkspreset-sample

@@ -315,6 +315,20 @@
           "type": "object",
           "additionalProperties": false
         },
+        "repositoryPresetRef": {
+          "description": "RepositoryPresetRef references a RepositoryPreset CRD in the same namespace whose preset references are\napplied to this repository in addition to the presets referenced directly (or defined inline) here.\nA RepositoryPreset is a plain bundle of preset references (rulesets, webhooks, webhook ignores and\nautolinks) so that repositories sharing the same configuration only need a single reference. The operator\nreconciles the union of the referenced presets; duplicates are resolved with the same semantics as for the\npreset lists and inline definitions of this Repository.",
+          "properties": {
+            "name": {
+              "description": "Name is the name of the referenced RepositoryPreset CRD in the same namespace as the Repository.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "name"
+          ],
+          "type": "object",
+          "additionalProperties": false
+        },
         "rulesetPresets": {
           "description": "RulesetPresetList references RulesetPreset CRDs to apply to this repository.\nThese define branch protection rules, required status checks, and other policies.\nSee: https://docs.github.com/en/rest/repos/rules",
           "items": {

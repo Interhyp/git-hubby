@@ -8,6 +8,10 @@ metadata:
 spec:
   organizationRef:
     name: sample-org
+  # A RepositoryPreset bundles preset references (rulesets, webhooks, webhook ignores and autolinks)
+  # that are applied to this repository in addition to the ones referenced directly below.
+  # repositoryPresetRef:
+  #   name: repositorypreset-sample
   webhookPresets:
     - name: webhookpreset-sample
   # Inline webhooks are reconciled together with the webhooks referenced via webhookPresets (max. 10 items).

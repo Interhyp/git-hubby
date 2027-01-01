@@ -97,6 +97,14 @@ func ForKind(kind schema.GroupVersionKind) interface{} {
 		return &apiv1alpha1.RepositoryApplyConfiguration{}
 	case v1alpha1.SchemeGroupVersion.WithKind("RepositoryNameCondition"):
 		return &apiv1alpha1.RepositoryNameConditionApplyConfiguration{}
+	case v1alpha1.SchemeGroupVersion.WithKind("RepositoryPreset"):
+		return &apiv1alpha1.RepositoryPresetApplyConfiguration{}
+	case v1alpha1.SchemeGroupVersion.WithKind("RepositoryPresetRef"):
+		return &apiv1alpha1.RepositoryPresetRefApplyConfiguration{}
+	case v1alpha1.SchemeGroupVersion.WithKind("RepositoryPresetSpec"):
+		return &apiv1alpha1.RepositoryPresetSpecApplyConfiguration{}
+	case v1alpha1.SchemeGroupVersion.WithKind("RepositoryPresetStatus"):
+		return &apiv1alpha1.RepositoryPresetStatusApplyConfiguration{}
 	case v1alpha1.SchemeGroupVersion.WithKind("RepositoryPropertyCondition"):
 		return &apiv1alpha1.RepositoryPropertyConditionApplyConfiguration{}
 	case v1alpha1.SchemeGroupVersion.WithKind("RepositoryPropertyTarget"):

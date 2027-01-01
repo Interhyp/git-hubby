@@ -8,4 +8,5 @@ resources:
 - github_v1alpha1_codesecurityconfiguration.yaml
 - github_v1alpha1_webhookignorepreset.yaml
 - github_v1alpha1_autolinkspreset.yaml
+- github_v1alpha1_repositorypreset.yaml
 # +kubebuilder:scaffold:manifestskustomizesamples

@@ -118,6 +118,55 @@ spec:
 
 The Organization CR must exist before creating Repository CRs that reference it.
 
+### Repository Preset
+
+When many repositories should get the same preset configuration (e.g. all services of your company), bundle
+the preset references into a single `RepositoryPreset` CR and reference it from each repository:
+
+```yaml
+apiVersion: github.interhyp.de/v1alpha1
+kind: RepositoryPreset
+metadata:
+  name: default-service-config
+  namespace: git-hubby-system
+spec:
+  rulesetPresets:
+    - name: default-branch-protection
+  webhookPresets:
+    - name: ci-webhooks
+    - name: security-scanning
+  webhookIgnorePresets:
+    - name: ignore-legacy-hooks
+  autolinksPresets:
+    - name: jira-autolinks
+---
+apiVersion: github.interhyp.de/v1alpha1
+kind: Repository
+metadata:
+  name: order-service
+  namespace: git-hubby-system
+spec:
+  organizationRef:
+    name: acme-corp
+  repositoryPresetRef:
+    name: default-service-config
+  # Direct references are still possible and are merged with the bundle:
+  webhookPresets:
+    - name: repo-specific-webhook
+```
+
+Behaviour:
+
+- The `RepositoryPreset` must exist in the same namespace as the Repository. If it is missing, the repository
+  reconciliation fails until the `RepositoryPreset` is (re)created.
+- The operator reconciles the **union** of the directly referenced presets and the presets referenced via the
+  bundle. All union and conflict rules of the respective sections below apply unchanged.
+- A `RepositoryPreset` is a flat list of references: it never references other `RepositoryPreset`s and never
+  defines rules inline. Keep composition inside the presets themselves (e.g. `extends` on `RulesetPreset`).
+- Changes to a preset referenced inside a bundle automatically trigger reconciliation of all repositories
+  using that bundle.
+- A repository may reference at most one `RepositoryPreset`.
+
 ### Custom Properties
 
 Set values for properties defined in your Organization:

@@ -8,6 +8,7 @@ import (
 	"github.com/Interhyp/git-hubby/internal/reconciler/reconcilerfactory"
 	"github.com/Interhyp/git-hubby/internal/reconciler/reporec"
 	"github.com/google/go-github/v93/github"
+	corev1 "k8s.io/api/core/v1"
 	"k8s.io/client-go/util/workqueue"
 	"sigs.k8s.io/controller-runtime/pkg/controller"
 	"sigs.k8s.io/controller-runtime/pkg/handler"
@@ -40,6 +41,7 @@ type RepositoryCtl struct {
 // +kubebuilder:rbac:groups=github.interhyp.de,namespace=github-configuration,resources=webhookignorepresets,verbs=get;list;watch
 // +kubebuilder:rbac:groups=github.interhyp.de,namespace=github-configuration,resources=rulesetpresets,verbs=get;list;watch
 // +kubebuilder:rbac:groups=github.interhyp.de,namespace=github-configuration,resources=autolinkspresets,verbs=get;list;watch
+// +kubebuilder:rbac:groups=github.interhyp.de,namespace=github-configuration,resources=repositorypresets,verbs=get;list;watch
 
 // Reconcile is part of the main kubernetes reconciliation loop which aims to
 // move the current state of the cluster closer to the desired state.
@@ -141,15 +143,42 @@ func (r *RepositoryCtl) SetupWithManager(mgr ctrl.Manager) error {
 	}); err != nil {
 		return err
 	}
-	if err := mgr.GetFieldIndexer().IndexField(context.Background(), &githubv1alpha1.Repository{}, "spec.autolinksPresets.name", func(rawObj client.Object) []string {
+	if err := mgr.GetFieldIndexer().IndexField(context.Background(), &githubv1alpha1.Repository{}, "spec.repositoryPresetRef.name", func(rawObj client.Object) []string {
 		repo := rawObj.(*githubv1alpha1.Repository)
-		autolinksPresets := make([]string, 0, len(repo.Spec.AutolinksPresetList))
-		for _, preset := range repo.Spec.AutolinksPresetList {
-			autolinksPresets = append(autolinksPresets, preset.Name)
+		if repo.Spec.RepositoryPresetRef == nil {
+			return nil
 		}
-		return autolinksPresets
+		return []string{repo.Spec.RepositoryPresetRef.Name}
 	}); err != nil {
 		return err
+	}
+	for _, memberIndex := range []struct {
+		field   string
+		members func(*githubv1alpha1.RepositoryPreset) []corev1.LocalObjectReference
+	}{
+		{"spec.rulesetPresets.name", func(p *githubv1alpha1.RepositoryPreset) []corev1.LocalObjectReference {
+			return p.Spec.RulesetPresetList
+		}},
+		{"spec.webhookPresets.name", func(p *githubv1alpha1.RepositoryPreset) []corev1.LocalObjectReference {
+			return p.Spec.WebhookPresetList
+		}},
+		{"spec.webhookIgnorePresets.name", func(p *githubv1alpha1.RepositoryPreset) []corev1.LocalObjectReference {
+			return p.Spec.WebhookIgnorePresetsList
+		}},
+		{"spec.autolinksPresets.name", func(p *githubv1alpha1.RepositoryPreset) []corev1.LocalObjectReference {
+			return p.Spec.AutolinksPresetList
+		}},
+	} {
+		members := memberIndex.members
+		if err := mgr.GetFieldIndexer().IndexField(context.Background(), &githubv1alpha1.RepositoryPreset{}, memberIndex.field, func(rawObj client.Object) []string {
+			names := make([]string, 0, len(members(rawObj.(*githubv1alpha1.RepositoryPreset))))
+			for _, ref := range members(rawObj.(*githubv1alpha1.RepositoryPreset)) {
+				names = append(names, ref.Name)
+			}
+			return names
+		}); err != nil {
+			return err
+		}
 	}
 	return ctrl.NewControllerManagedBy(mgr).
 		For(&githubv1alpha1.Repository{}).
@@ -163,11 +192,15 @@ func (r *RepositoryCtl) SetupWithManager(mgr ctrl.Manager) error {
 		).
 		Watches( // changes of ruleset presets should trigger reconciliation of repos using it
 			&githubv1alpha1.RulesetPreset{},
-			handler.EnqueueRequestsFromMapFunc(r.RulesetPresetIndex.RepositoryRequests),
+			handler.EnqueueRequestsFromMapFunc(r.repositoryRequestsForRulesetPreset),
 		).
 		Watches( // changes of autolinks presets should trigger reconciliation of repos using it
 			&githubv1alpha1.AutolinksPreset{},
 			handler.EnqueueRequestsFromMapFunc(r.findRepositoriesForAutolinksPreset),
+		).
+		Watches( // changes of repository presets should trigger reconciliation of repos using it
+			&githubv1alpha1.RepositoryPreset{},
+			handler.EnqueueRequestsFromMapFunc(r.findRepositoriesForRepositoryPreset),
 		).
 		WithEventFilter(predicate.Or(predicate.GenerationChangedPredicate{}, predicate.AnnotationChangedPredicate{})).
 		WithOptions(controller.Options{
@@ -199,6 +232,65 @@ func (r *RepositoryCtl) findRepositoriesForWebhookPreset(ctx context.Context, ob
 		})
 	}
 
+	return append(requests, r.findRepositoriesViaBundles(ctx, "spec.webhookPresets.name", webhookPreset.Name, webhookPreset.Namespace)...)
+}
+
+// repositoryRequestsForRulesetPreset returns the reconcile requests of the RulesetPresetIndex (repos referencing the
+// preset directly, via an inline ruleset extending it or via a transitively extending preset) plus the repos that
+// use the preset through a RepositoryPreset.
+func (r *RepositoryCtl) repositoryRequestsForRulesetPreset(ctx context.Context, obj client.Object) []reconcile.Request {
+	rulesetPreset := obj.(*githubv1alpha1.RulesetPreset)
+	requests := r.RulesetPresetIndex.RepositoryRequests(ctx, obj)
+	return append(requests, r.findRepositoriesViaBundles(ctx, "spec.rulesetPresets.name", rulesetPreset.Name, rulesetPreset.Namespace)...)
+}
+
+// findRepositoriesForRepositoryPreset returns reconcile requests for all Repositories referencing the given
+// RepositoryPreset via spec.repositoryPresetRef.
+func (r *RepositoryCtl) findRepositoriesForRepositoryPreset(ctx context.Context, obj client.Object) []reconcile.Request {
+	repositoryPreset := obj.(*githubv1alpha1.RepositoryPreset)
+
+	var repoList githubv1alpha1.RepositoryList
+	if err := r.ReconcilerFactory.K8sClient.List(ctx, &repoList, client.MatchingFields{"spec.repositoryPresetRef.name": repositoryPreset.Name}); err != nil {
+		logf.FromContext(ctx).Error(err, "failed to list repositories for RepositoryPreset", "repositoryPreset", repositoryPreset.Name)
+		return nil
+	}
+
+	requests := make([]reconcile.Request, 0, len(repoList.Items))
+	for _, repo := range repoList.Items {
+		requests = append(requests, reconcile.Request{
+			Name:      repo.Name,
+			Namespace: repo.Namespace,
+		})
+	}
+
+	return requests
+}
+
+// findRepositoriesViaBundles returns reconcile requests for all Repositories that reference, via
+// spec.repositoryPresetRef, a RepositoryPreset in the given namespace whose referenced member presets include the
+// preset with the given name (identified by memberField, e.g. "spec.webhookPresets.name").
+func (r *RepositoryCtl) findRepositoriesViaBundles(ctx context.Context, memberField, presetName, namespace string) []reconcile.Request {
+	var bundleList githubv1alpha1.RepositoryPresetList
+	if err := r.ReconcilerFactory.K8sClient.List(ctx, &bundleList, client.InNamespace(namespace), client.MatchingFields{memberField: presetName}); err != nil {
+		logf.FromContext(ctx).Error(err, "failed to list RepositoryPresets referencing preset", "preset", presetName)
+		return nil
+	}
+
+	requests := make([]reconcile.Request, 0, len(bundleList.Items))
+	for _, bundle := range bundleList.Items {
+		var repoList githubv1alpha1.RepositoryList
+		if err := r.ReconcilerFactory.K8sClient.List(ctx, &repoList, client.MatchingFields{"spec.repositoryPresetRef.name": bundle.Name}); err != nil {
+			logf.FromContext(ctx).Error(err, "failed to list repositories for RepositoryPreset", "repositoryPreset", bundle.Name)
+			continue
+		}
+		for _, repo := range repoList.Items {
+			requests = append(requests, reconcile.Request{
+				Name:      repo.Name,
+				Namespace: repo.Namespace,
+			})
+		}
+	}
+
 	return requests
 }
 
@@ -219,7 +311,7 @@ func (r *RepositoryCtl) findRepositoriesForWebhookIgnorePreset(ctx context.Conte
 		})
 	}
 
-	return requests
+	return append(requests, r.findRepositoriesViaBundles(ctx, "spec.webhookIgnorePresets.name", webhookIgnorePreset.Name, webhookIgnorePreset.Namespace)...)
 }
 
 func (r *RepositoryCtl) findRepositoriesForAutolinksPreset(ctx context.Context, obj client.Object) []reconcile.Request {
@@ -239,5 +331,5 @@ func (r *RepositoryCtl) findRepositoriesForAutolinksPreset(ctx context.Context, 
 		})
 	}
 
-	return requests
+	return append(requests, r.findRepositoriesViaBundles(ctx, "spec.autolinksPresets.name", autolinksPreset.Name, autolinksPreset.Namespace)...)
 }

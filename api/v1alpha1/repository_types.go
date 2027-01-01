@@ -16,6 +16,13 @@ type OrganizationRef struct {
 	Name string `json:"name"`
 }
 
+// RepositoryPresetRef is a reference to a RepositoryPreset CRD.
+type RepositoryPresetRef struct {
+	// Name is the name of the referenced RepositoryPreset CRD in the same namespace as the Repository.
+	// +kubebuilder:validation:Required
+	Name string `json:"name"`
+}
+
 // CustomPropertyValue defines a custom property value for a repository.
 // Custom properties are defined at the organization level and applied to repositories.
 // If both Value and Values are empty, the value for the property is considered nil (removes the property).
@@ -178,6 +185,15 @@ type RepositorySpec struct {
 	// OrganizationRef references the Organization CRD this repository belongs to.
 	// +kubebuilder:validation:Required
 	OrganizationRef OrganizationRef `json:"organizationRef,omitempty"`
+
+	// RepositoryPresetRef references a RepositoryPreset CRD in the same namespace whose preset references are
+	// applied to this repository in addition to the presets referenced directly (or defined inline) here.
+	// A RepositoryPreset is a plain bundle of preset references (rulesets, webhooks, webhook ignores and
+	// autolinks) so that repositories sharing the same configuration only need a single reference. The operator
+	// reconciles the union of the referenced presets; duplicates are resolved with the same semantics as for the
+	// preset lists and inline definitions of this Repository.
+	// +optional
+	RepositoryPresetRef *RepositoryPresetRef `json:"repositoryPresetRef,omitempty"`
 
 	// RulesetPresetList references RulesetPreset CRDs to apply to this repository.
 	// These define branch protection rules, required status checks, and other policies.

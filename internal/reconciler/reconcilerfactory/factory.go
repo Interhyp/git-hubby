@@ -106,6 +106,11 @@ func (f *Factory) CreateForRepo(ctx context.Context, repoName types.NamespacedNa
 		return nil, notFoundIgnored
 	}
 
+	if err := f.expandRepositoryPreset(ctx, &repo); err != nil {
+		log.Error(err, "unable to expand RepositoryPreset for Repository", "repository", repoName)
+		return nil, err
+	}
+
 	subResourceGenerations, err := f.fetchSubResourceGenerationsForRepo(ctx, repo)
 	if err != nil {
 		return nil, err
@@ -221,6 +226,36 @@ func (f *Factory) getOrgByRef(ctx context.Context, orgRef, namespace string) (v1
 	return org, nil
 }
 
+// expandRepositoryPreset resolves the RepositoryPreset referenced by the Repository (if any) and merges its preset
+// references into the in-memory spec of the Repository, so that the reconciliation tasks see the union of the
+// presets referenced directly and the ones referenced via the RepositoryPreset. The merged spec is never written
+// back to Kubernetes. A missing RepositoryPreset is reported as an error: it is requeued by the controller and
+// reconciled immediately once the RepositoryPreset is (re)created, because the controller watches RepositoryPresets.
+func (f *Factory) expandRepositoryPreset(ctx context.Context, repo *v1alpha1.Repository) error {
+	if repo.Spec.RepositoryPresetRef == nil {
+		return nil
+	}
+	log := logPkg.FromContext(ctx)
+
+	var preset v1alpha1.RepositoryPreset
+	if err := f.K8sClient.Get(ctx, client.ObjectKey{Name: repo.Spec.RepositoryPresetRef.Name, Namespace: repo.Namespace}, &preset); err != nil {
+		return fmt.Errorf("failed to get RepositoryPreset %s: %w", repo.Spec.RepositoryPresetRef.Name, err)
+	}
+
+	repo.Spec.RulesetPresetList = append(repo.Spec.RulesetPresetList, preset.Spec.RulesetPresetList...)
+	repo.Spec.WebhookPresetList = append(repo.Spec.WebhookPresetList, preset.Spec.WebhookPresetList...)
+	repo.Spec.WebhookIgnorePresetsList = append(repo.Spec.WebhookIgnorePresetsList, preset.Spec.WebhookIgnorePresetsList...)
+	repo.Spec.AutolinksPresetList = append(repo.Spec.AutolinksPresetList, preset.Spec.AutolinksPresetList...)
+
+	log.Info("Expanded RepositoryPreset into Repository preset references",
+		"repositoryPreset", preset.Name,
+		"rulesetPresets", len(preset.Spec.RulesetPresetList),
+		"webhookPresets", len(preset.Spec.WebhookPresetList),
+		"webhookIgnorePresets", len(preset.Spec.WebhookIgnorePresetsList),
+		"autolinksPresets", len(preset.Spec.AutolinksPresetList))
+	return nil
+}
+
 func (f *Factory) fetchSubResourceGenerationsForOrg(ctx context.Context, org v1alpha1.Organization) (map[string]int64, error) {
 	ctx = logPkg.IntoContext(ctx, logPkg.FromContext(ctx).WithValues("method", "fetchSubResourceGenerationsForOrg"))
 
@@ -245,6 +280,11 @@ func (f *Factory) fetchSubResourceGenerationsForRepo(ctx context.Context, repo v
 
 	result := make(map[string]int64)
 
+	if repo.Spec.RepositoryPresetRef != nil {
+		if err := f.collectSubResourceGeneration(ctx, result, &v1alpha1.RepositoryPreset{}, repo.Spec.RepositoryPresetRef.Name, repo.Namespace); err != nil {
+			return nil, err
+		}
+	}
 	if err := f.collectRulesetPresetGenerations(ctx, result, repo.Namespace, repo.Spec.RulesetPresetList, repo.Spec.Rulesets); err != nil {
 		return nil, err
 	}

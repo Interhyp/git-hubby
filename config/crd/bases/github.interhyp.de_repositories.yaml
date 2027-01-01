@@ -381,6 +381,22 @@ spec:
                     description: Name is the name of the referenced Organization CRD.
                     type: string
                 type: object
+              repositoryPresetRef:
+                description: |-
+                  RepositoryPresetRef references a RepositoryPreset CRD in the same namespace whose preset references are
+                  applied to this repository in addition to the presets referenced directly (or defined inline) here.
+                  A RepositoryPreset is a plain bundle of preset references (rulesets, webhooks, webhook ignores and
+                  autolinks) so that repositories sharing the same configuration only need a single reference. The operator
+                  reconciles the union of the referenced presets; duplicates are resolved with the same semantics as for the
+                  preset lists and inline definitions of this Repository.
+                properties:
+                  name:
+                    description: Name is the name of the referenced RepositoryPreset
+                      CRD in the same namespace as the Repository.
+                    type: string
+                required:
+                - name
+                type: object
               rulesetPresets:
                 description: |-
                   RulesetPresetList references RulesetPreset CRDs to apply to this repository.

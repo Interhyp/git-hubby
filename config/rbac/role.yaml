@@ -18,6 +18,7 @@ rules:
   resources:
   - autolinkspresets
   - codesecurityconfigurations
+  - repositorypresets
   - rulesetpresets
   - webhookignorepresets
   - webhookpresets

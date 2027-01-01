@@ -317,6 +317,91 @@ var _ = Describe("Factory", func() {
 			})
 		})
 
+		Context("when the repository references a RepositoryPreset", func() {
+			var repositoryPreset *v1alpha1.RepositoryPreset
+
+			BeforeEach(func() {
+				repositoryPreset = &v1alpha1.RepositoryPreset{
+					Name:      "test-preset",
+					Namespace: defaultNS,
+					Spec: v1alpha1.RepositoryPresetSpec{
+						RulesetPresetList:        []v1.LocalObjectReference{{Name: "bundle-ruleset"}},
+						WebhookPresetList:        []v1.LocalObjectReference{{Name: "bundle-webhook"}},
+						WebhookIgnorePresetsList: []v1.LocalObjectReference{{Name: "bundle-webhook-ignore"}},
+						AutolinksPresetList:      []v1.LocalObjectReference{{Name: "bundle-autolinks"}},
+					},
+				}
+				Expect(k8sClient.Create(ctx, repositoryPreset)).To(Succeed())
+
+				repo.Spec.RepositoryPresetRef = &v1alpha1.RepositoryPresetRef{Name: "test-preset"}
+				repo.Spec.WebhookPresetList = []v1.LocalObjectReference{{Name: "direct-webhook"}}
+
+				Expect(k8sClient.Create(ctx, org)).To(Succeed())
+				Expect(k8sClient.Create(ctx, repo)).To(Succeed())
+			})
+
+			It("should create executor successfully", func() {
+				Expect(err).NotTo(HaveOccurred())
+				Expect(executor).NotTo(BeNil())
+			})
+
+			It("should merge the preset references after the directly referenced ones", func() {
+				Expect(err).NotTo(HaveOccurred())
+				repoRec := executor.Reconciler.(*reporec.GitHubRepoReconciler)
+				Expect(repoRec.Kubernetes.Resource.Spec.RulesetPresetList).To(Equal(
+					[]v1.LocalObjectReference{{Name: "bundle-ruleset"}}))
+				Expect(repoRec.Kubernetes.Resource.Spec.WebhookPresetList).To(Equal(
+					[]v1.LocalObjectReference{{Name: "direct-webhook"}, {Name: "bundle-webhook"}}))
+				Expect(repoRec.Kubernetes.Resource.Spec.WebhookIgnorePresetsList).To(Equal(
+					[]v1.LocalObjectReference{{Name: "bundle-webhook-ignore"}}))
+				Expect(repoRec.Kubernetes.Resource.Spec.AutolinksPresetList).To(Equal(
+					[]v1.LocalObjectReference{{Name: "bundle-autolinks"}}))
+			})
+
+			It("should not write the merged spec back to Kubernetes", func() {
+				Expect(err).NotTo(HaveOccurred())
+
+				var storedRepo v1alpha1.Repository
+				Expect(k8sClient.Get(ctx, namespacedName, &storedRepo)).To(Succeed())
+				Expect(storedRepo.Spec.RepositoryPresetRef).NotTo(BeNil())
+				Expect(storedRepo.Spec.WebhookPresetList).To(Equal(
+					[]v1.LocalObjectReference{{Name: "direct-webhook"}}))
+				Expect(storedRepo.Spec.RulesetPresetList).To(BeEmpty())
+			})
+		})
+
+		Context("when the referenced RepositoryPreset does not exist", func() {
+			BeforeEach(func() {
+				repo.Spec.RepositoryPresetRef = &v1alpha1.RepositoryPresetRef{Name: "missing-preset"}
+				Expect(k8sClient.Create(ctx, org)).To(Succeed())
+				Expect(k8sClient.Create(ctx, repo)).To(Succeed())
+			})
+
+			It("should return an error", func() {
+				Expect(err).To(HaveOccurred())
+				Expect(err.Error()).To(ContainSubstring("missing-preset"))
+			})
+
+			It("should not create the executor", func() {
+				Expect(executor).To(BeNil())
+			})
+		})
+
+		Context("when the repository references no RepositoryPreset", func() {
+			BeforeEach(func() {
+				Expect(k8sClient.Create(ctx, org)).To(Succeed())
+				Expect(k8sClient.Create(ctx, repo)).To(Succeed())
+			})
+
+			It("should leave the preset lists unchanged", func() {
+				Expect(err).NotTo(HaveOccurred())
+				repoRec := executor.Reconciler.(*reporec.GitHubRepoReconciler)
+				Expect(repoRec.Kubernetes.Resource.Spec.RepositoryPresetRef).To(BeNil())
+				Expect(repoRec.Kubernetes.Resource.Spec.WebhookPresetList).To(BeEmpty())
+				Expect(repoRec.Kubernetes.Resource.Spec.RulesetPresetList).To(BeEmpty())
+			})
+		})
+
 		Context("when repository does not exist", func() {
 			BeforeEach(func() {
 				Expect(k8sClient.Create(ctx, org)).To(Succeed())
@@ -1386,6 +1471,42 @@ var _ = Describe("Factory", func() {
 					Expect(generations).NotTo(BeNil())
 					Expect(generations).To(HaveLen(1))
 					Expect(generations["/"+defaultNS+"/test-webhook"]).To(Equal(int64(6)))
+				})
+			})
+
+			Context("when repository references a RepositoryPreset", func() {
+				BeforeEach(func() {
+					repositoryPreset := &v1alpha1.RepositoryPreset{
+						Name:       "repo-preset",
+						Namespace:  defaultNS,
+						Generation: 7,
+						Spec: v1alpha1.RepositoryPresetSpec{
+							WebhookPresetList: []v1.LocalObjectReference{{Name: "repo-webhook"}},
+						},
+					}
+					Expect(k8sClient.Create(ctx, repositoryPreset)).To(Succeed())
+
+					repo.Spec.RepositoryPresetRef = &v1alpha1.RepositoryPresetRef{Name: "repo-preset"}
+				})
+
+				It("should collect the RepositoryPreset generation", func() {
+					generations, err := factory.fetchSubResourceGenerationsForRepo(ctx, *repo)
+					Expect(err).NotTo(HaveOccurred())
+					Expect(generations).NotTo(BeNil())
+					Expect(generations).To(HaveLen(1))
+					Expect(generations["/"+defaultNS+"/repo-preset"]).To(Equal(int64(7)))
+				})
+			})
+
+			Context("when the referenced RepositoryPreset does not exist", func() {
+				BeforeEach(func() {
+					repo.Spec.RepositoryPresetRef = &v1alpha1.RepositoryPresetRef{Name: "deleted-preset"}
+				})
+
+				It("should skip the missing preset without error", func() {
+					generations, err := factory.fetchSubResourceGenerationsForRepo(ctx, *repo)
+					Expect(err).NotTo(HaveOccurred())
+					Expect(generations).To(BeNil())
 				})
 			})
 
