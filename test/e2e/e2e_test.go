@@ -30,14 +30,6 @@ const metricsServiceName = "git-hubby-controller-manager-metrics-service"
 // metricsRoleBindingName is the name of the RBAC that will be created to allow get the metrics data
 const metricsRoleBindingName = "git-hubby-metrics-binding"
 
-// prometheusServiceMonitorCRDURL is the manifest of the Prometheus Operator ServiceMonitor CRD.
-// The default kustomization includes the optional monitoring overlay which renders a
-// ServiceMonitor, so deploying on a fresh cluster requires this CRD to exist.
-const prometheusServiceMonitorCRDURL = "https://raw.githubusercontent.com/prometheus-operator/prometheus-operator/main/example/prometheus-operator-crd/monitoring.coreos.com_servicemonitors.yaml"
-
-// shouldCleanupPrometheusCRD tracks whether the ServiceMonitor CRD was installed by this suite.
-var shouldCleanupPrometheusCRD = false
-
 var _ = Describe("Manager", Ordered, func() {
 	var controllerPodName string
 
@@ -55,9 +47,6 @@ var _ = Describe("Manager", Ordered, func() {
 			"pod-security.kubernetes.io/enforce=restricted")
 		_, err = utils.Run(cmd)
 		Expect(err).NotTo(HaveOccurred(), "Failed to label namespace with restricted policy")
-
-		By("installing the Prometheus Operator ServiceMonitor CRD if missing")
-		installPrometheusCRDs()
 
 		By("installing CRDs")
 		cmd = exec.Command("make", "install")
@@ -93,12 +82,6 @@ var _ = Describe("Manager", Ordered, func() {
 		By("removing manager namespace")
 		cmd = exec.Command("kubectl", "delete", "ns", namespace)
 		_, _ = utils.Run(cmd)
-
-		if shouldCleanupPrometheusCRD {
-			By("removing the Prometheus Operator ServiceMonitor CRD")
-			cmd = exec.Command("kubectl", "delete", "-f", prometheusServiceMonitorCRDURL, "--ignore-not-found")
-			_, _ = utils.Run(cmd)
-		}
 	})
 
 	// After each test, check for failures and collect logs, events,
@@ -315,30 +298,6 @@ var _ = Describe("Manager", Ordered, func() {
 		})
 	})
 })
-
-// installPrometheusCRDs installs the Prometheus Operator ServiceMonitor CRD when it is
-// missing. The default kustomization includes the optional monitoring overlay which
-// renders a ServiceMonitor, so the deploy step requires this CRD on a fresh cluster.
-// Set PROMETHEUS_CRD_INSTALL_SKIP=true to skip the installation.
-func installPrometheusCRDs() {
-	if os.Getenv("PROMETHEUS_CRD_INSTALL_SKIP") == "true" {
-		_, _ = fmt.Fprintln(GinkgoWriter, "Skipping Prometheus Operator CRD installation (PROMETHEUS_CRD_INSTALL_SKIP=true)")
-		return
-	}
-
-	cmd := exec.Command("kubectl", "get", "crd", "servicemonitors.monitoring.coreos.com")
-	if _, err := utils.Run(cmd); err == nil {
-		_, _ = fmt.Fprintln(GinkgoWriter, "ServiceMonitor CRD is already installed. Skipping installation.")
-		return
-	}
-
-	// Mark for cleanup before installation to handle interruptions and partial installs.
-	shouldCleanupPrometheusCRD = true
-
-	cmd = exec.Command("kubectl", "apply", "-f", prometheusServiceMonitorCRDURL)
-	_, err := utils.Run(cmd)
-	Expect(err).NotTo(HaveOccurred(), "Failed to install the ServiceMonitor CRD")
-}
 
 // serviceAccountToken returns a token for the specified service account in the given namespace.
 // It uses the Kubernetes TokenRequest API to generate a token by directly sending a request

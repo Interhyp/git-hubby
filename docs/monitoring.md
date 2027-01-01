@@ -5,6 +5,12 @@ default deployment). The
 Grafana dashboard in [`grafana/git-hubby.json`](https://github.com/Interhyp/git-hubby/blob/main/grafana/git-hubby.json)
 visualizes them.
 
+The metrics Service is part of the default deployment. A Prometheus Operator `ServiceMonitor`
+([`config/prometheus`](https://github.com/Interhyp/git-hubby/tree/main/config/prometheus)) is **opt-in**, because it
+requires the Prometheus Operator CRDs: with kustomize, uncomment the `[PROMETHEUS]` section in
+[`config/default/kustomization.yaml`](https://github.com/Interhyp/git-hubby/blob/main/config/default/kustomization.yaml);
+the Helm chart in [git-hubby-helm](https://github.com/Interhyp/git-hubby-helm) ships a `ServiceMonitor` directly.
+
 ## Metrics
 
 Besides the [controller-runtime metrics](https://book.kubebuilder.io/reference/metrics-reference) (reconciliations,
