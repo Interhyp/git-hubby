@@ -1,5 +1,4 @@
 //go:build e2e
-// +build e2e
 
 package e2e
 
@@ -165,7 +164,7 @@ var _ = Describe("Manager", Ordered, func() {
 				podOutput, err := utils.Run(cmd)
 				g.Expect(err).NotTo(HaveOccurred(), "Failed to retrieve controller-manager pod information")
 				podNames := utils.GetNonEmptyLines(podOutput)
-				g.Expect(len(podNames)).To(BeNumerically(">=", 1), "expected at least 1 controller pod running")
+				g.Expect(podNames).ToNot(BeEmpty(), "expected at least 1 controller pod running")
 				controllerPodName = podNames[0]
 				g.Expect(controllerPodName).To(ContainSubstring("controller-manager"))
 
@@ -306,7 +305,6 @@ var _ = Describe("Manager", Ordered, func() {
 				"codesecurityconfigurations",
 			}
 			for _, resource := range sampleResources {
-				resource := resource
 				Eventually(func(g Gomega) {
 					cmd := exec.Command("kubectl", "get", resource, "-n", namespace, "-o", "name")
 					output, err := utils.Run(cmd)
