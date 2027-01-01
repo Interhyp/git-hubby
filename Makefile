@@ -73,6 +73,15 @@ test-ginkgo: manifests generate fmt vet setup-envtest ginkgo
 test-with-report: manifests generate setup-envtest
 	KUBEBUILDER_ASSETS="$(shell "$(ENVTEST)" use $(ENVTEST_K8S_VERSION) --bin-dir "$(LOCALBIN)" -p path)" go test $$(go list ./... | grep -v /e2e) -coverprofile cover.out -json | tee test_results.json
 
+.PHONY: bench
+bench: setup-envtest ## Run performance benchmarks: tier 1 (mappers, cache) + tier 2 (reconcile loop, envtest)
+	KUBEBUILDER_ASSETS="$(shell "$(ENVTEST)" use $(ENVTEST_K8S_VERSION) --bin-dir "$(LOCALBIN)" -p path)" \
+		go test ./test/perf/... ./internal/reconciler/orgrec/ -run '^$$' -bench . -benchmem -benchtime=1s -timeout 30m
+
+.PHONY: bench-fake
+bench-fake: ## Run only the fake-client and pure-Go benchmarks (no envtest binaries needed)
+	go test ./test/perf/... -run '^$$' -skip 'Envtest' -bench . -benchmem -benchtime=1s -timeout 10m
+
 # TODO(user): To use a different vendor for e2e tests, modify the setup under 'tests/e2e'.
 # The default setup assumes Kind is pre-installed and builds/loads the Manager Docker image locally.
 # kubectl kuberc is disabled by default for test isolation; enable with:
