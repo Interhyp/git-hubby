@@ -11,7 +11,7 @@ internal/controller/*          Reconciliation logic
 internal/webhook/*             Validation/defaulting (if present)
 config/crd/bases/*             Generated CRDs (DO NOT EDIT)
 config/rbac/role.yaml          Generated RBAC (DO NOT EDIT)
-config/samples/*               Example CRs (edit these)
+config/samples/*               Example CRs (edit these; must stay valid against the CRD schemas)
 Makefile                       Build/test/deploy commands
 PROJECT                        Kubebuilder metadata Auto-generated (DO NOT EDIT)
 ```
@@ -62,6 +62,13 @@ Ensure you run them against a dedicated [Kind](https://kind.sigs.k8s.io/) cluste
 ```
 make codegen  # Regenerate CRDs/RBAC, DeepCopy, docs, and validation schemas
 ```
+
+**After changing the API (types, markers, validation rules):**
+Update the affected manifests under `config/samples/` so they stay valid against the new
+CRD schemas, and add a sample for new kinds. The samples are the documented starting
+point for users (see "Deployment Workflow" below), and they are applied against the
+envtest API server by the unit test suite
+(`internal/controller/samples_crd_test.go`), so drifted samples fail `make test`.
 
 **After editing `*.go` files:**
 ```

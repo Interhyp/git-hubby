@@ -257,7 +257,7 @@ Controllers implement continuous drift detection:
 - **Diff detection**: The mapper implements `CodeSecurityConfigurationsDiffer()` to compare K8s desired state with GitHub current state and only apply updates when necessary; see [internal/mapper/github_code_security_configuration_mapper.go](internal/mapper/github_code_security_configuration_mapper.go).
 
 ## Observability & Ops
-- Metrics server is configurable/secured; Prometheus and Grafana resources exist under [config/prometheus](config/prometheus) and [grafana](grafana).
+- Metrics server is configurable/secured; the Prometheus Operator `ServiceMonitor` under [config/prometheus](config/prometheus) is opt-in (commented out in [config/default](config/default/kustomization.yaml) because it requires the Prometheus Operator CRDs). The Grafana dashboard lives under [grafana](grafana).
 - Helm chart and RBAC templates in [chart](chart) and [config/rbac](config/rbac); validate webhook/network/certmanager templates in [chart/templates](chart/templates) and [config/certmanager](config/certmanager).
 
 Questions or gaps? Tell me which sections need more detail (e.g., secret schema, chart values), and I’ll refine this doc.

@@ -28,14 +28,15 @@ spec:
     
     # Basic pull request requirements
     pullRequest:
+      allowedMergeMethods: ["squash"]
       requiredApprovingReviewCount: 1
       requireCodeOwnerReviews: false
     
     # Simple status check requirement
     requiredStatusChecks:
-      requiredStatusChecks:
+      checks:
         - context: ci/build
-      strictRequiredStatusChecksPolicy: false
+      strictPolicy: false
 ---
 apiVersion: github.interhyp.de/v1alpha1
 kind: RulesetPreset
@@ -52,15 +53,17 @@ spec:
   enforcement: evaluate
   
   # Apply to develop and release branches
-  target:
-    include:
-      - develop
-      - release/*
+  conditions:
+    refName:
+      include:
+        - refs/heads/develop
+        - refs/heads/release/*
   
   # Less strict rules for development
   rules:
     # Basic pull request requirements
     pullRequest:
+      allowedMergeMethods: ["squash", "merge"]
       requiredApprovingReviewCount: 1
     
     # Commit message pattern enforcement

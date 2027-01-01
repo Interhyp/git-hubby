@@ -11,9 +11,15 @@ spec:
   description: "GitHub Sample Organization"
   location: "Munich, Germany"
   website: "https://example.com"
-  githubAppCredentials:
-    secretRef:
-      name: sample-org-app-credentials
+  # The GitHub App credentials secret must contain the keys `app-id` and
+  # `private-key` and reside in the namespace configured via
+  # APP_CREDENTIALS_SECRET_NAMESPACE.
+  githubAppConfig:
+    installationId: 12345678
+    credentialsSecretName: sample-org-app-credentials
+  # Required by the schema; keep them empty for this minimal sample.
+  actionsSettings: {}
+  codeSecurityConfigurations: []
   # Inline rulesets are reconciled together with the rulesets referenced via rulesetPresets (max. 10 items).
   rulesets:
     - name: protect-default-branch

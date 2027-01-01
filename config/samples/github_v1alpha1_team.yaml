@@ -6,3 +6,14 @@ metadata:
     app.kubernetes.io/managed-by: kustomize
   name: team-sample
 spec:
+  name: platform-team
+  # The team is created in (and managed for) the referenced organizations.
+  organizationRefs:
+    - name: sample-org
+  description: "Platform engineering team"
+  privacy: closed
+  permission: push
+  # Exactly one of members and idpGroup must be set.
+  members:
+    - octocat
+    - octocat-bot

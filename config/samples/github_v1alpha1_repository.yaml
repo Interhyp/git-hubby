@@ -6,6 +6,7 @@ metadata:
     app.kubernetes.io/managed-by: kustomize
   name: repository-sample
 spec:
+  name: sample-repository
   organizationRef:
     name: sample-org
   webhookPresets:
@@ -35,4 +36,5 @@ spec:
       rules:
         deletion: true
         pullRequest:
+          allowedMergeMethods: ["squash", "merge", "rebase"]
           requiredApprovingReviewCount: 1
