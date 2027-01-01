@@ -624,6 +624,68 @@ var schemaYAML = typed.YAMLObject(`types:
       type:
         scalar: boolean
       default: false
+- name: com.github.Interhyp.git-hubby.api.v1alpha1.RepositoryPreset
+  map:
+    fields:
+    - name: apiVersion
+      type:
+        scalar: string
+    - name: kind
+      type:
+        scalar: string
+    - name: metadata
+      type:
+        namedType: io.k8s.apimachinery.pkg.apis.meta.v1.ObjectMeta
+    - name: spec
+      type:
+        namedType: com.github.Interhyp.git-hubby.api.v1alpha1.RepositoryPresetSpec
+    - name: status
+      type:
+        namedType: com.github.Interhyp.git-hubby.api.v1alpha1.RepositoryPresetStatus
+- name: com.github.Interhyp.git-hubby.api.v1alpha1.RepositoryPresetRef
+  map:
+    fields:
+    - name: name
+      type:
+        scalar: string
+- name: com.github.Interhyp.git-hubby.api.v1alpha1.RepositoryPresetSpec
+  map:
+    fields:
+    - name: autolinksPresets
+      type:
+        list:
+          elementType:
+            namedType: io.k8s.api.core.v1.LocalObjectReference
+          elementRelationship: atomic
+    - name: rulesetPresets
+      type:
+        list:
+          elementType:
+            namedType: io.k8s.api.core.v1.LocalObjectReference
+          elementRelationship: atomic
+    - name: webhookIgnorePresets
+      type:
+        list:
+          elementType:
+            namedType: io.k8s.api.core.v1.LocalObjectReference
+          elementRelationship: atomic
+    - name: webhookPresets
+      type:
+        list:
+          elementType:
+            namedType: io.k8s.api.core.v1.LocalObjectReference
+          elementRelationship: atomic
+- name: com.github.Interhyp.git-hubby.api.v1alpha1.RepositoryPresetStatus
+  map:
+    fields:
+    - name: conditions
+      type:
+        list:
+          elementType:
+            namedType: io.k8s.apimachinery.pkg.apis.meta.v1.Condition
+          elementRelationship: associative
+          keys:
+          - type
 - name: com.github.Interhyp.git-hubby.api.v1alpha1.RepositoryPropertyCondition
   map:
     fields:
@@ -756,6 +818,9 @@ var schemaYAML = typed.YAMLObject(`types:
     - name: organizationRef
       type:
         namedType: com.github.Interhyp.git-hubby.api.v1alpha1.OrganizationRef
+    - name: repositoryPresetRef
+      type:
+        namedType: com.github.Interhyp.git-hubby.api.v1alpha1.RepositoryPresetRef
     - name: rulesetPresets
       type:
         list:

@@ -44,6 +44,9 @@ resources:
 - repository_admin_role.yaml
 - repository_editor_role.yaml
 - repository_viewer_role.yaml
+- repositorypreset_admin_role.yaml
+- repositorypreset_editor_role.yaml
+- repositorypreset_viewer_role.yaml
 - organization_admin_role.yaml
 - organization_editor_role.yaml
 - organization_viewer_role.yaml

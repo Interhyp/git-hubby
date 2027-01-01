@@ -104,6 +104,13 @@ type RepositorySpecApplyConfiguration struct {
 	AvailableActionsRunnerGroups []string `json:"availableActionsRunnerGroups,omitempty"`
 	// OrganizationRef references the Organization CRD this repository belongs to.
 	OrganizationRef *OrganizationRefApplyConfiguration `json:"organizationRef,omitempty"`
+	// RepositoryPresetRef references a RepositoryPreset CRD in the same namespace whose preset references are
+	// applied to this repository in addition to the presets referenced directly (or defined inline) here.
+	// A RepositoryPreset is a plain bundle of preset references (rulesets, webhooks, webhook ignores and
+	// autolinks) so that repositories sharing the same configuration only need a single reference. The operator
+	// reconciles the union of the referenced presets; duplicates are resolved with the same semantics as for the
+	// preset lists and inline definitions of this Repository.
+	RepositoryPresetRef *RepositoryPresetRefApplyConfiguration `json:"repositoryPresetRef,omitempty"`
 	// RulesetPresetList references RulesetPreset CRDs to apply to this repository.
 	// These define branch protection rules, required status checks, and other policies.
 	// See: https://docs.github.com/en/rest/repos/rules
@@ -330,6 +337,14 @@ func (b *RepositorySpecApplyConfiguration) WithAvailableActionsRunnerGroups(valu
 // If called multiple times, the OrganizationRef field is set to the value of the last call.
 func (b *RepositorySpecApplyConfiguration) WithOrganizationRef(value *OrganizationRefApplyConfiguration) *RepositorySpecApplyConfiguration {
 	b.OrganizationRef = value
+	return b
+}
+
+// WithRepositoryPresetRef sets the RepositoryPresetRef field in the declarative configuration to the given value
+// and returns the receiver, so that objects can be built by chaining "With" function invocations.
+// If called multiple times, the RepositoryPresetRef field is set to the value of the last call.
+func (b *RepositorySpecApplyConfiguration) WithRepositoryPresetRef(value *RepositoryPresetRefApplyConfiguration) *RepositorySpecApplyConfiguration {
+	b.RepositoryPresetRef = value
 	return b
 }
 

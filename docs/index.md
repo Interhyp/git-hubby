@@ -23,6 +23,7 @@ A Kubernetes operator for managing GitHub organizations and repositories as code
 | **Repository** | GitHub repositories with webhooks, rulesets, and configurations |
 | **RulesetPreset** | Reusable ruleset templates for organizations and repositories |
 | **WebhookPreset** | Reusable webhook configurations for repositories |
+| **RepositoryPreset** | Bundle of preset references reused across many repositories |
 | **Team** | GitHub team management with IDP group sync |
 | **CodeSecurityConfiguration** | Security settings like dependency and secret scanning |
 

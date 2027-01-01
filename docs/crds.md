@@ -17,6 +17,8 @@ Package v1alpha1 contains API Schema definitions for the github v1alpha1 API gro
 - [OrganizationList](#organizationlist)
 - [Repository](#repository)
 - [RepositoryList](#repositorylist)
+- [RepositoryPreset](#repositorypreset)
+- [RepositoryPresetList](#repositorypresetlist)
 - [RulesetPreset](#rulesetpreset)
 - [RulesetPresetList](#rulesetpresetlist)
 - [Team](#team)
@@ -804,6 +806,108 @@ _Appears in:_
 | `protected` _boolean_ | Protected determines whether renaming a targeted repository is prevented. | false | Optional: \{\} <br /> |
 
 
+#### RepositoryPreset
+
+
+
+RepositoryPreset is the Schema for the repositorypresets API
+
+
+
+_Appears in:_
+- [RepositoryPresetList](#repositorypresetlist)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `apiVersion` _string_ | `github.interhyp.de/v1alpha1` | | |
+| `kind` _string_ | `RepositoryPreset` | | |
+| `kind` _string_ | Kind is a string value representing the REST resource this object represents.<br />Servers may infer this from the endpoint the client submits requests to.<br />Cannot be updated.<br />In CamelCase.<br />More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds |  | Optional: \{\} <br /> |
+| `apiVersion` _string_ | APIVersion defines the versioned schema of this representation of an object.<br />Servers should convert recognized schemas to the latest internal value, and<br />may reject unrecognized values.<br />More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources |  | Optional: \{\} <br /> |
+| `metadata` _[ObjectMeta](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.34/#objectmeta-v1-meta)_ | Refer to Kubernetes API documentation for fields of `metadata`. |  | Optional: \{\} <br /> |
+| `spec` _[RepositoryPresetSpec](#repositorypresetspec)_ | spec defines the desired state of RepositoryPreset |  | Required: \{\} <br /> |
+| `status` _[RepositoryPresetStatus](#repositorypresetstatus)_ | status defines the observed state of RepositoryPreset |  | Optional: \{\} <br /> |
+
+
+#### RepositoryPresetList
+
+
+
+RepositoryPresetList contains a list of RepositoryPreset
+
+
+
+
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `apiVersion` _string_ | `github.interhyp.de/v1alpha1` | | |
+| `kind` _string_ | `RepositoryPresetList` | | |
+| `kind` _string_ | Kind is a string value representing the REST resource this object represents.<br />Servers may infer this from the endpoint the client submits requests to.<br />Cannot be updated.<br />In CamelCase.<br />More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds |  | Optional: \{\} <br /> |
+| `apiVersion` _string_ | APIVersion defines the versioned schema of this representation of an object.<br />Servers should convert recognized schemas to the latest internal value, and<br />may reject unrecognized values.<br />More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources |  | Optional: \{\} <br /> |
+| `metadata` _[ListMeta](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.34/#listmeta-v1-meta)_ | Refer to Kubernetes API documentation for fields of `metadata`. |  |  |
+| `items` _[RepositoryPreset](#repositorypreset) array_ |  |  |  |
+
+
+#### RepositoryPresetRef
+
+
+
+RepositoryPresetRef is a reference to a RepositoryPreset CRD.
+
+
+
+_Appears in:_
+- [RepositorySpec](#repositoryspec)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `name` _string_ | Name is the name of the referenced RepositoryPreset CRD in the same namespace as the Repository. |  | Required: \{\} <br /> |
+
+
+#### RepositoryPresetSpec
+
+
+
+RepositoryPresetSpec defines a reusable bundle of preset references that can be attached to multiple
+Repositories. It groups the preset references (and nothing else) so that Repositories with the same desired
+configuration only need a single reference instead of listing every preset individually.
+
+A RepositoryPreset is a plain reference bundle: it never nests other RepositoryPresets, never defines inline
+rules, webhooks, rulesets or autolinks, and never overrides or merges the fields of the presets it references.
+The operator reconciles the union of the presets referenced by the RepositoryPreset and the presets referenced
+directly (or defined inline) by each Repository that uses it. Identical duplicate definitions are applied once
+(a warning is logged), while differing definitions are treated as a conflict — the same semantics as for the
+preset lists and inline definitions of a Repository itself.
+
+
+
+_Appears in:_
+- [RepositoryPreset](#repositorypreset)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `rulesetPresets` _[LocalObjectReference](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.34/#localobjectreference-v1-core) array_ | RulesetPresetList references RulesetPreset CRDs to apply to the repositories using this RepositoryPreset.<br />See: https://docs.github.com/en/rest/repos/rules |  | Optional: \{\} <br /> |
+| `webhookPresets` _[LocalObjectReference](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.34/#localobjectreference-v1-core) array_ | WebhookPresetList references WebhookPreset CRDs to create webhooks for the repositories using this<br />RepositoryPreset.<br />See: https://docs.github.com/en/rest/webhooks/repos |  | Optional: \{\} <br /> |
+| `webhookIgnorePresets` _[LocalObjectReference](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.34/#localobjectreference-v1-core) array_ | WebhookIgnorePresetsList references WebhookIgnorePreset CRDs that define webhooks to ignore for the<br />repositories using this RepositoryPreset.<br />Webhooks matching these patterns will not be created even if they are referenced by a WebhookPreset. |  | Optional: \{\} <br /> |
+| `autolinksPresets` _[LocalObjectReference](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.34/#localobjectreference-v1-core) array_ | AutolinksPresetList references AutolinksPreset CRDs to create autolinks for the repositories using this<br />RepositoryPreset.<br />See: https://docs.github.com/en/rest/repos/autolinks |  | Optional: \{\} <br /> |
+
+
+#### RepositoryPresetStatus
+
+
+
+RepositoryPresetStatus defines the observed state of RepositoryPreset.
+
+
+
+_Appears in:_
+- [RepositoryPreset](#repositorypreset)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `conditions` _[Condition](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.34/#condition-v1-meta) array_ | conditions represent the current state of the RepositoryPreset resource.<br />Each condition has a unique type and reflects the status of a specific aspect of the resource.<br />Standard condition types include:<br />- "Available": the resource is fully functional<br />- "Progressing": the resource is being created or updated<br />- "Degraded": the resource failed to reach or maintain its desired state<br />The status of each condition is one of True, False, or Unknown. |  | Optional: \{\} <br /> |
+
+
 #### RepositoryPropertyCondition
 
 
@@ -878,6 +982,7 @@ _Appears in:_
 | `accessLevelForExternalWorkflows` _string_ | AccessLevelForExternalWorkflows controls access to workflows outside the repository.<br />- "none": Only workflows in this repository can access actions and reusable workflows<br />- "user": Workflows in user-owned private repositories can access them<br />- "organization": Workflows across the organization can access them<br />- "enterprise": Workflows across the enterprise can access them<br />See: https://docs.github.com/en/rest/actions/permissions | none | Enum: [none user organization enterprise] <br /> |
 | `availableActionsRunnerGroups` _string array_ | AvailableActionsRunnerGroups lists runner group names that this repository can use.<br />This is only relevant when the organization's runner groups have "selected" visibility.<br />See: https://docs.github.com/en/rest/actions/self-hosted-runner-groups |  |  |
 | `organizationRef` _[OrganizationRef](#organizationref)_ | OrganizationRef references the Organization CRD this repository belongs to. |  | Required: \{\} <br /> |
+| `repositoryPresetRef` _[RepositoryPresetRef](#repositorypresetref)_ | RepositoryPresetRef references a RepositoryPreset CRD in the same namespace whose preset references are<br />applied to this repository in addition to the presets referenced directly (or defined inline) here.<br />A RepositoryPreset is a plain bundle of preset references (rulesets, webhooks, webhook ignores and<br />autolinks) so that repositories sharing the same configuration only need a single reference. The operator<br />reconciles the union of the referenced presets; duplicates are resolved with the same semantics as for the<br />preset lists and inline definitions of this Repository. |  | Optional: \{\} <br /> |
 | `rulesetPresets` _[LocalObjectReference](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.34/#localobjectreference-v1-core) array_ | RulesetPresetList references RulesetPreset CRDs to apply to this repository.<br />These define branch protection rules, required status checks, and other policies.<br />See: https://docs.github.com/en/rest/repos/rules |  |  |
 | `rulesets` _[RulesetSpec](#rulesetspec) array_ | Rulesets defines repository rulesets inline, without the need for a separate RulesetPreset CRD.<br />Inline rulesets support exactly the same fields as a RulesetPreset.<br />The operator reconciles the union of inline rulesets and the rulesets referenced via RulesetPresetList.<br />If an inline ruleset and a referenced RulesetPreset (or two referenced RulesetPresets) share the same name,<br />identical definitions are applied once (a warning is logged), while differing definitions are treated as a<br />conflict: no rulesets are changed on GitHub and the RulesetsSynced condition is set to False.<br />At most 10 inline rulesets are allowed; larger or shared sets of rules belong in RulesetPresets.<br />The target 'repository' is only supported at organization level; inline rulesets with target 'repository'<br />are filtered out (i.e. are not checked nor applied), the same as for RulesetPresets. |  | MaxItems: 10 <br />Optional: \{\} <br /> |
 | `webhookPresets` _[LocalObjectReference](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.34/#localobjectreference-v1-core) array_ | WebhookPresetList references WebhookPreset CRDs to create webhooks for this repository.<br />Webhooks send HTTP POST payloads to external services when specific events occur.<br />See: https://docs.github.com/en/rest/webhooks/repos |  |  |
