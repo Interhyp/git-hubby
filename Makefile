@@ -73,6 +73,45 @@ test-ginkgo: manifests generate fmt vet setup-envtest ginkgo
 test-with-report: manifests generate setup-envtest
 	KUBEBUILDER_ASSETS="$(shell "$(ENVTEST)" use $(ENVTEST_K8S_VERSION) --bin-dir "$(LOCALBIN)" -p path)" go test $$(go list ./... | grep -v /e2e) -coverprofile cover.out -json | tee test_results.json
 
+.PHONY: bench
+bench: setup-envtest ## Run performance benchmarks: tier 1 (mappers, cache) + tier 2 (reconcile loop, envtest)
+	KUBEBUILDER_ASSETS="$(shell "$(ENVTEST)" use $(ENVTEST_K8S_VERSION) --bin-dir "$(LOCALBIN)" -p path)" \
+		go test ./test/perf/... ./internal/reconciler/orgrec/ ./internal/reconciler/reporec/ -run '^$$' -bench . -benchmem -benchtime=1s -timeout 30m
+
+.PHONY: bench-fake
+bench-fake: ## Run only the fake-client and pure-Go benchmarks (no envtest binaries needed)
+	go test ./test/perf/... -run '^$$' -skip 'Envtest' -bench . -benchmem -benchtime=1s -timeout 10m
+
+.PHONY: bench-latency
+bench-latency: ## Run reconcile benchmarks with simulated GitHub latency per mocked call (LATENCY_MS, default 50)
+	PERF_REMOTE_LATENCY_MS=$(or $(LATENCY_MS),50) \
+		go test ./test/perf/... -run '^$$' -skip 'Envtest' -bench 'Reconcile' -benchmem -benchtime=10x -timeout 10m
+
+# Number of runs per benchmark for baseline/compare workflows. Benchstat needs
+# several runs to separate signal from scheduler noise.
+BENCH_COUNT ?= 3
+BENCH_CURRENT_OUT := /tmp/git-hubby-bench-current.txt
+
+.PHONY: bench-update-baseline
+bench-update-baseline: setup-envtest ## Regenerate test/perf/baseline.txt from the current checkout (BENCH_COUNT runs per benchmark, same flags as bench-compare)
+	KUBEBUILDER_ASSETS="$(shell "$(ENVTEST)" use $(ENVTEST_K8S_VERSION) --bin-dir "$(LOCALBIN)" -p path)" \
+		go test ./test/perf/... ./internal/reconciler/orgrec/ ./internal/reconciler/reporec/ -run '^$$' -bench . -benchmem -benchtime=1s -count=$(BENCH_COUNT) -timeout 60m \
+		> test/perf/baseline.txt
+	@echo "Wrote test/perf/baseline.txt ($(BENCH_COUNT) runs per benchmark). Commit it when the change is intentional."
+
+.PHONY: bench-compare
+bench-compare: setup-envtest ## Compare current benchmarks against test/perf/baseline.txt with benchstat (BENCH_COUNT runs per benchmark)
+	KUBEBUILDER_ASSETS="$(shell "$(ENVTEST)" use $(ENVTEST_K8S_VERSION) --bin-dir "$(LOCALBIN)" -p path)" \
+		go test ./test/perf/... ./internal/reconciler/orgrec/ ./internal/reconciler/reporec/ -run '^$$' -bench . -benchmem -benchtime=1s -count=$(BENCH_COUNT) -timeout 60m \
+		> $(BENCH_CURRENT_OUT)
+	@if command -v benchstat >/dev/null 2>&1; then \
+		benchstat test/perf/baseline.txt $(BENCH_CURRENT_OUT); \
+	else \
+		echo "benchstat not installed — falling back to 'go run' (needs network once)."; \
+		echo "Permanent install: go install golang.org/x/perf/cmd/benchstat@latest"; \
+		go run golang.org/x/perf/cmd/benchstat@latest test/perf/baseline.txt $(BENCH_CURRENT_OUT); \
+	fi
+
 # TODO(user): To use a different vendor for e2e tests, modify the setup under 'tests/e2e'.
 # The default setup assumes Kind is pre-installed and builds/loads the Manager Docker image locally.
 # kubectl kuberc is disabled by default for test isolation; enable with:
