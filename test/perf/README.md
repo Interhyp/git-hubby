@@ -151,6 +151,51 @@ branch — they belong on separate branches once the numbers are agreed.
    µs. Not urgent, but the first place to look if repository-tier latency
    grows.
 
+## Improvement candidates (profiling & critical-path analysis)
+
+Beyond the findings above, the harness plus a CPU profile of
+`OrgReconcile_Envtest` (`-cpuprofile`) and the latency bench point at these
+concrete, later-branch candidates. Ordered by expected impact:
+
+1. **Parallelize the actions-settings sub-reconciliations (biggest latency
+   win).** `reconcileActionsSettings` runs six *independent* sub-reconciliations
+   sequentially (`rec_actions_settings.go`: permissions, retention, allowed
+   actions, default workflow permissions, self-hosted runner settings, runner
+   groups), each issuing its own GET. It is the critical path of the org's
+   parallel group: the other four components issue 1–2 calls each, and the
+   component bench shows it ~10× slower than any sibling (7.7 µs vs ~0.8 µs).
+   Under `PERF_REMOTE_LATENCY_MS=50` the org reconcile takes ~456 ms, and this
+   component alone accounts for ~300 ms of it. Running the six concurrently
+   (or splitting them into their own parallel group) would flatten the
+   critical path to the depth of the slowest remaining component.
+2. **Parallelize the idresolver bulk fetches.** `Resolver.loadLookUpMaps`
+   (`internal/reconciler/common/idresolver/resolver.go`) fetches app
+   installations, teams and org roles *serially* on every factory call
+   (uncached path). The three reads are independent — an errgroup saves ~2×
+   the per-call latency on every `CreateForOrg`/`CreateForRepo`, including
+   every controller restart.
+3. **Skip the redundant first status apply.** The executor applies status
+   *before* running the components (`executor.go`, `updateStartCondition` +
+   `applyStatus`). In steady state the Ready condition is unchanged, so this
+   is a byte-identical SSA write. A dirty check (only apply when a condition
+   actually changed) removes one of the three unconditional writes from
+   finding 1 without changing behaviour.
+4. **Widen response-cache coverage.** The cache currently covers three bulk
+   reads (3 of 14 calls). `GetAllOrganizationCustomProperties`,
+   `GetDefaultCodeSecurityConfigurations` and `GetSelfHostedRunnersSettings`
+   are similarly stable, read-once-per-reconcile calls and are natural
+   candidates — each one removed saves a full round-trip under latency.
+   (Trade-off: staleness window vs. freshness; the existing 5-minute TTL
+   policy applies.)
+5. **CPU profile takeaway: the reconcile is I/O-bound, not CPU-bound.** The
+   profile shows only ~15 % CPU busy; the operator-side hotspots are
+   `applyStatus` (~14.5 % cumulative) and `applyMetadata` (~11 %), dominated
+   by JSON (de)serialization, plus client-side decoding of API responses.
+   The largest remaining cumulative cost is the informer watch decoder
+   (~24 %), which is background manager-cache traffic. Conclusion: reducing
+   the *number* of writes/reads (items 1–4 and finding 1) pays off directly;
+   micro-optimising CPU work would not.
+
 ## Future ideas (nice to haves, not done)
 
 - **CI regression gate**: a scheduled or per-PR CI job that runs
