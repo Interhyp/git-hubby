@@ -150,3 +150,20 @@ branch — they belong on separate branches once the numbers are agreed.
    definitions); topics, webhooks, autolinks and deploy keys are all sub-1.1
    µs. Not urgent, but the first place to look if repository-tier latency
    grows.
+
+## Future ideas (nice to haves, not done)
+
+- **CI regression gate**: a scheduled or per-PR CI job that runs
+  `make bench-compare` against the committed `baseline.txt` and fails (or
+  comments) on significant regressions in the stable fake-tier benchmarks.
+  Envtest numbers are noisy enough that they should stay informational.
+- **CPU/memory profiling on the envtest reconcile**: `go test -cpuprofile` /
+  `-memprofile` (or `benchcpu`) over `OrgReconcile_Envtest` to see where the
+  remaining ~4 ms actually goes (SSA serialization, informer bookkeeping, GC)
+  before attempting the conditional-apply work from the findings above.
+- **Per-component envtest variant**: the org/repo component benchmarks run on
+  the fake client only; a component-level envtest tier would isolate which
+  component's writes dominate against a real API server.
+- **Queue/controller-level metrics**: measure reconcile throughput and requeue
+  behavior end-to-end (controller-runtime metrics or a load profile with many
+  orgs/repos), complementing the single-resource benchmarks here.
