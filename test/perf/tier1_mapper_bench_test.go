@@ -75,10 +75,10 @@ func BenchmarkCodeSecurityConfigurationsDiffer_Differing(b *testing.B) {
 func sampleCodeSecurityConfiguration() *github.CodeSecurityConfiguration {
 	enabled := "enabled"
 	return &github.CodeSecurityConfiguration{
-		ID:                           int64Ptr(7),
+		ID:                           new(int64(7)),
 		Name:                         "secret-scanning",
 		Description:                  "org secret scanning config",
-		TargetType:                   strPtr("organization"),
+		TargetType:                   new("organization"),
 		SecretScanning:               &enabled,
 		SecretScanningPushProtection: &enabled,
 		AdvancedSecurity:             &enabled,
@@ -86,8 +86,6 @@ func sampleCodeSecurityConfiguration() *github.CodeSecurityConfiguration {
 		CodeScanningDefaultSetup:     &enabled,
 	}
 }
-
-func int64Ptr(i int64) *int64 { return &i }
 
 // ---------------------------------------------------------------------------
 // ghclient response cache benchmarks

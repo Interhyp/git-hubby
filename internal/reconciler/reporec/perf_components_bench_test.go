@@ -2,6 +2,7 @@ package reporec
 
 import (
 	"context"
+	"maps"
 	"sync"
 	"testing"
 
@@ -10,7 +11,6 @@ import (
 	"github.com/Interhyp/git-hubby/internal/reconciler"
 	"github.com/Interhyp/git-hubby/test/mock/ghclientmock"
 	"github.com/google/go-github/v93/github"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 )
@@ -36,19 +36,11 @@ func (c *repoBenchCallCounter) inc(method string) {
 	c.mu.Unlock()
 }
 
-func (c *repoBenchCallCounter) reset() {
-	c.mu.Lock()
-	c.counts = map[string]int64{}
-	c.mu.Unlock()
-}
-
 func (c *repoBenchCallCounter) snapshot() map[string]int64 {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	out := make(map[string]int64, len(c.counts))
-	for k, v := range c.counts {
-		out[k] = v
-	}
+	maps.Copy(out, c.counts)
 	return out
 }
 
@@ -65,19 +57,19 @@ const repoBenchOrgName = "reporec-bench-org"
 // in test/perf, which cannot be imported from here).
 func benchRepoFixture(name string) *githubv1alpha1.Repository {
 	return &githubv1alpha1.Repository{
-		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: "default"},
+		Name: name, Namespace: "default",
 		Spec: githubv1alpha1.RepositorySpec{
 			Name:                name,
 			OrganizationRef:     githubv1alpha1.OrganizationRef{Name: repoBenchOrgName},
 			Visibility:          githubv1alpha1.VisibilityPrivate,
 			DefaultBranch:       "main",
-			Archived:            benchBoolPtr(false),
-			HasIssues:           benchBoolPtr(true),
-			HasProjects:         benchBoolPtr(false),
-			HasWiki:             benchBoolPtr(false),
-			HasDownloads:        benchBoolPtr(false),
-			IsTemplate:          benchBoolPtr(false),
-			DeleteBranchOnMerge: benchBoolPtr(true),
+			Archived:            new(false),
+			HasIssues:           new(true),
+			HasProjects:         new(false),
+			HasWiki:             new(false),
+			HasDownloads:        new(false),
+			IsTemplate:          new(false),
+			DeleteBranchOnMerge: new(true),
 		},
 	}
 }
@@ -90,7 +82,7 @@ func benchRepoMock(repo *githubv1alpha1.Repository, cc *repoBenchCallCounter) *g
 	m := ghclientmock.NewMockGitHubClientWrapper()
 
 	ghRepo := mapper.RepoToGithubRepo(repo)
-	ghRepo.ID = benchInt64Ptr(777)
+	ghRepo.ID = new(int64(777))
 
 	m.GetRepositoryFunc = func(_ context.Context, _, _ string) (*github.Repository, error) {
 		cc.inc("GetRepository")
@@ -285,5 +277,3 @@ func BenchmarkComponent_RepoDeployKeys(b *testing.B) {
 	}
 	cc.reportPerIteration(b)
 }
-func benchBoolPtr(b bool) *bool    { return &b }
-func benchInt64Ptr(i int64) *int64 { return &i }

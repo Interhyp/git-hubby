@@ -15,6 +15,7 @@ package perf
 import (
 	"context"
 	"fmt"
+	"maps"
 	"os"
 	"reflect"
 	"strconv"
@@ -59,24 +60,12 @@ func (c *callCounter) inc(method string) func() {
 	return func() {}
 }
 
-func (c *callCounter) total() int64 {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	var sum int64
-	for _, v := range c.counts {
-		sum += v
-	}
-	return sum
-}
-
 // snapshot returns a copy of the counts for reporting.
 func (c *callCounter) snapshot() map[string]int64 {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	out := make(map[string]int64, len(c.counts))
-	for k, v := range c.counts {
-		out[k] = v
-	}
+	maps.Copy(out, c.counts)
 	return out
 }
 
@@ -167,8 +156,8 @@ func newHappyPathMock(org *githubv1alpha1.Organization, scale orgScale, cc *call
 		cc.inc("GetActionsPermissions")
 		return &github.ActionsPermissions{
 			EnabledRepositories: "selected",
-			AllowedActions:      strPtr("selected"),
-			SHAPinningRequired:  boolPtr(false),
+			AllowedActions:      new("selected"),
+			SHAPinningRequired:  new(false),
 		}, nil
 	}
 	m.SetActionsPermissionsForOrgFunc = func(_ context.Context, _ string, p github.ActionsPermissions) (*github.ActionsPermissions, error) {
@@ -185,7 +174,7 @@ func newHappyPathMock(org *githubv1alpha1.Organization, scale orgScale, cc *call
 	}
 	m.GetActionsRetentionForOrgFunc = func(_ context.Context, _ string) (*github.ArtifactPeriod, error) {
 		cc.inc("GetActionsRetention")
-		return &github.ArtifactPeriod{Days: intPtr(400)}, nil
+		return &github.ArtifactPeriod{Days: new(400)}, nil
 	}
 	m.SetActionsRetentionForOrgFunc = func(_ context.Context, _ string, _ int) error {
 		cc.inc("SetActionsRetention")
@@ -194,8 +183,8 @@ func newHappyPathMock(org *githubv1alpha1.Organization, scale orgScale, cc *call
 	m.GetActionsAllowedForOrgFunc = func(_ context.Context, _ string) (*github.ActionsAllowed, error) {
 		cc.inc("GetActionsAllowed")
 		return &github.ActionsAllowed{
-			GithubOwnedAllowed: boolPtr(false),
-			VerifiedAllowed:    boolPtr(false),
+			GithubOwnedAllowed: new(false),
+			VerifiedAllowed:    new(false),
 			PatternsAllowed:    []string{},
 		}, nil
 	}
@@ -206,8 +195,8 @@ func newHappyPathMock(org *githubv1alpha1.Organization, scale orgScale, cc *call
 	m.GetActionsDefaultWorkflowPermissionsForOrgFunc = func(_ context.Context, _ string) (*github.DefaultWorkflowPermissionOrganization, error) {
 		cc.inc("GetActionsDefaultWorkflowPermissions")
 		return &github.DefaultWorkflowPermissionOrganization{
-			DefaultWorkflowPermissions:   strPtr("read"),
-			CanApprovePullRequestReviews: boolPtr(false),
+			DefaultWorkflowPermissions:   new("read"),
+			CanApprovePullRequestReviews: new(false),
 		}, nil
 	}
 	m.SetActionsDefaultWorkflowPermissionsForOrgFunc = func(_ context.Context, _ string, p github.DefaultWorkflowPermissionOrganization) (*github.DefaultWorkflowPermissionOrganization, error) {
@@ -216,7 +205,7 @@ func newHappyPathMock(org *githubv1alpha1.Organization, scale orgScale, cc *call
 	}
 	m.GetSelfHostedRunnersSettingsForOrgFunc = func(_ context.Context, _ string) (*github.SelfHostedRunnersSettingsOrganization, error) {
 		cc.inc("GetSelfHostedRunnersSettings")
-		return &github.SelfHostedRunnersSettingsOrganization{EnabledRepositories: strPtr("none")}, nil
+		return &github.SelfHostedRunnersSettingsOrganization{EnabledRepositories: new("none")}, nil
 	}
 	m.SetSelfHostedRunnersSettingsForOrgFunc = func(_ context.Context, _ string, _ github.SelfHostedRunnersSettingsOrganizationOpt) error {
 		cc.inc("SetSelfHostedRunnersSettings")
@@ -310,11 +299,10 @@ func applyRemoteLatency(m *ghclientmock.MockGitHubClientWrapper) {
 	if d <= 0 {
 		return
 	}
-	ctxType := reflect.TypeOf((*context.Context)(nil)).Elem()
-	errType := reflect.TypeOf((*error)(nil)).Elem()
+	ctxType := reflect.TypeFor[context.Context]()
+	errType := reflect.TypeFor[error]()
 	v := reflect.ValueOf(m).Elem()
-	for i := range v.NumField() {
-		f := v.Field(i)
+	for _, f := range v.Fields() {
 		ft := f.Type()
 		if f.Kind() != reflect.Func || f.IsNil() || ft.NumIn() == 0 || ft.In(0) != ctxType {
 			continue
@@ -340,10 +328,6 @@ func applyRemoteLatency(m *ghclientmock.MockGitHubClientWrapper) {
 	}
 }
 
-func boolPtr(b bool) *bool    { return &b }
-func strPtr(s string) *string { return &s }
-func intPtr(i int) *int       { return &i }
-
 // newRepoTierOrgFixture builds an Organization for the repository tier: free plan,
 // which makes the repo reconciler skip rulesets (non-public repo on free plan) and
 // actions settings (free plan), keeping the mocked GitHub surface small.
@@ -365,13 +349,13 @@ func newRepoFixture(name, orgName string) *githubv1alpha1.Repository {
 			OrganizationRef:     githubv1alpha1.OrganizationRef{Name: orgName},
 			Visibility:          githubv1alpha1.VisibilityPrivate,
 			DefaultBranch:       "main",
-			Archived:            boolPtr(false),
-			HasIssues:           boolPtr(true),
-			HasProjects:         boolPtr(false),
-			HasWiki:             boolPtr(false),
-			HasDownloads:        boolPtr(false),
-			IsTemplate:          boolPtr(false),
-			DeleteBranchOnMerge: boolPtr(true),
+			Archived:            new(false),
+			HasIssues:           new(true),
+			HasProjects:         new(false),
+			HasWiki:             new(false),
+			HasDownloads:        new(false),
+			IsTemplate:          new(false),
+			DeleteBranchOnMerge: new(true),
 		},
 	}
 }
@@ -391,7 +375,7 @@ func newRepoHappyPathMock(org *githubv1alpha1.Organization, repo *githubv1alpha1
 	// required because updateRecFieldsFromGitHub rejects repos without one; once the
 	// status carries the ID, the reconciler switches to GetRepositoryByID.
 	ghRepo := mapper.RepoToGithubRepo(repo)
-	ghRepo.ID = int64Ptr(777)
+	ghRepo.ID = new(int64(777))
 
 	m.GetRepositoryFunc = func(_ context.Context, _, _ string) (*github.Repository, error) {
 		cc.inc("GetRepository")

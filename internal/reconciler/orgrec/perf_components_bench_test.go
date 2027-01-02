@@ -2,8 +2,11 @@ package orgrec
 
 import (
 	"context"
+	"maps"
 	"sync"
 	"testing"
+
+	"io"
 
 	githubv1alpha1 "github.com/Interhyp/git-hubby/api/v1alpha1"
 	applyconfiguration "github.com/Interhyp/git-hubby/api/v1alpha1/applyconfiguration"
@@ -12,8 +15,6 @@ import (
 	"github.com/Interhyp/git-hubby/internal/reconciler/common/idresolver"
 	"github.com/Interhyp/git-hubby/test/mock/ghclientmock"
 	"github.com/google/go-github/v93/github"
-	"io"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/util/managedfields"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -49,9 +50,7 @@ func (c *benchCallCounter) snapshot() map[string]int64 {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	out := make(map[string]int64, len(c.counts))
-	for k, v := range c.counts {
-		out[k] = v
-	}
+	maps.Copy(out, c.counts)
 	return out
 }
 
@@ -116,8 +115,8 @@ func benchMock(org *githubv1alpha1.Organization, cc *benchCallCounter) *ghclient
 		cc.inc("GetActionsPermissions")
 		return &github.ActionsPermissions{
 			EnabledRepositories: "selected",
-			AllowedActions:      strPtrB("selected"),
-			SHAPinningRequired:  boolPtrB(false),
+			AllowedActions:      new("selected"),
+			SHAPinningRequired:  new(false),
 		}, nil
 	}
 	m.SetActionsPermissionsForOrgFunc = func(_ context.Context, _ string, p github.ActionsPermissions) (*github.ActionsPermissions, error) {
@@ -134,7 +133,7 @@ func benchMock(org *githubv1alpha1.Organization, cc *benchCallCounter) *ghclient
 	}
 	m.GetActionsRetentionForOrgFunc = func(_ context.Context, _ string) (*github.ArtifactPeriod, error) {
 		cc.inc("GetActionsRetention")
-		return &github.ArtifactPeriod{Days: intPtrB(400)}, nil
+		return &github.ArtifactPeriod{Days: new(400)}, nil
 	}
 	m.SetActionsRetentionForOrgFunc = func(_ context.Context, _ string, _ int) error {
 		cc.inc("SetActionsRetention")
@@ -143,8 +142,8 @@ func benchMock(org *githubv1alpha1.Organization, cc *benchCallCounter) *ghclient
 	m.GetActionsAllowedForOrgFunc = func(_ context.Context, _ string) (*github.ActionsAllowed, error) {
 		cc.inc("GetActionsAllowed")
 		return &github.ActionsAllowed{
-			GithubOwnedAllowed: boolPtrB(false),
-			VerifiedAllowed:    boolPtrB(false),
+			GithubOwnedAllowed: new(false),
+			VerifiedAllowed:    new(false),
 			PatternsAllowed:    []string{},
 		}, nil
 	}
@@ -155,8 +154,8 @@ func benchMock(org *githubv1alpha1.Organization, cc *benchCallCounter) *ghclient
 	m.GetActionsDefaultWorkflowPermissionsForOrgFunc = func(_ context.Context, _ string) (*github.DefaultWorkflowPermissionOrganization, error) {
 		cc.inc("GetActionsDefaultWorkflowPermissions")
 		return &github.DefaultWorkflowPermissionOrganization{
-			DefaultWorkflowPermissions:   strPtrB("read"),
-			CanApprovePullRequestReviews: boolPtrB(false),
+			DefaultWorkflowPermissions:   new("read"),
+			CanApprovePullRequestReviews: new(false),
 		}, nil
 	}
 	m.SetActionsDefaultWorkflowPermissionsForOrgFunc = func(_ context.Context, _ string, p github.DefaultWorkflowPermissionOrganization) (*github.DefaultWorkflowPermissionOrganization, error) {
@@ -165,7 +164,7 @@ func benchMock(org *githubv1alpha1.Organization, cc *benchCallCounter) *ghclient
 	}
 	m.GetSelfHostedRunnersSettingsForOrgFunc = func(_ context.Context, _ string) (*github.SelfHostedRunnersSettingsOrganization, error) {
 		cc.inc("GetSelfHostedRunnersSettings")
-		return &github.SelfHostedRunnersSettingsOrganization{EnabledRepositories: strPtrB("none")}, nil
+		return &github.SelfHostedRunnersSettingsOrganization{EnabledRepositories: new("none")}, nil
 	}
 	m.SetSelfHostedRunnersSettingsForOrgFunc = func(_ context.Context, _ string, _ github.SelfHostedRunnersSettingsOrganizationOpt) error {
 		cc.inc("SetSelfHostedRunnersSettings")
@@ -178,14 +177,10 @@ func benchMock(org *githubv1alpha1.Organization, cc *benchCallCounter) *ghclient
 	return m
 }
 
-func boolPtrB(b bool) *bool    { return &b }
-func strPtrB(s string) *string { return &s }
-func intPtrB(i int) *int       { return &i }
-
 func benchOrg(name string) *githubv1alpha1.Organization {
 	enabled := "selected"
 	return &githubv1alpha1.Organization{
-		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: "perf-ns"},
+		Name: name, Namespace: "perf-ns",
 		Spec: githubv1alpha1.OrganizationSpec{
 			Login: name,
 			Name:  "Perf Org " + name,
