@@ -210,6 +210,57 @@ concrete, later-branch candidates. Ordered by expected impact:
    the *number* of writes/reads (items 1–4 and finding 1) pays off directly;
    micro-optimising CPU work would not.
 
+## Structural improvement candidates (beyond parallelization)
+
+From reading the executor/component write paths alongside the benchmark
+numbers. The steady-state reconcile issues **three SSA writes per resource**
+(`applyStatus` start-condition, `applyMetadata`, `applyStatus` end) and in
+steady state *all three are byte-identical to the previous run* — the labels,
+finalizers and start condition never change between converged reconciles.
+
+1. **Dirty-check the executor writes (biggest structural win, low risk).**
+   - Skip `applyMetadata` when the desired labels/finalizers equal the
+     in-memory current state (they are static after the first reconcile). The
+     finalizer-first ordering is preserved: a missing finalizer *is* a
+     difference, so the apply still runs when needed.
+   - Skip the pre-component `applyStatus` when `updateStartCondition` did not
+     actually change any condition.
+   - Skip the final `applyStatus` when no component changed a condition.
+   Together these take a converged org/repo reconcile from 3 writes to 0–1
+   without any behaviour change — the executor already has everything it needs
+   in memory to compare. This subsumes finding 1's "conditional apply".
+2. **Incremental reconcile instead of full re-run on partial failure.** One
+   `RateLimitedError` or transient component error re-runs the *whole*
+   reconcile: all 14 GitHub calls and all writes, including components that
+   already succeeded. The condition system already records per-component
+   results (`updateConditionsFromResults`), so components whose condition is
+   already True for the current sub-resource generation could be skipped —
+   turning rate-limit storms and restart drains from "redo everything" into
+   "redo what failed". Larger change; the sub-resource-generation plumbing
+   (`CurrentSubResourceGenerations` / `ObservedSubResourceGeneration`) already
+   exists for this.
+3. **Hoist the duplicate `getReferencingK8sRepos`.** The actions-settings
+   component lists the referencing repos twice per reconcile
+   (`rec_actions_settings.go`: allowed-actions + runner-group paths). Cached
+   List calls are cheap but trivially hoistable to once per reconcile.
+4. **Per-org resolver registry.** `idresolver.New` rebuilds the lookup maps on
+   every reconcile even when the response cache is warm (3 cache lookups + map
+   build; ~18 µs at 1000 teams). A TTL'd per-org `Resolver` registry shared
+   across reconciles would skip the rebuild entirely and help restart storms.
+5. **Finer `refreshMaps` invalidation.** A single slug/name lookup miss
+   invalidates the *whole* response cache and re-fetches all three bulk
+   categories; fetching only the missing category would make the recovery path
+   much cheaper at scale.
+6. **Creation-path fan-in (low priority).** `triggerOrganizationReconciliation`
+   writes a `time.Now()` annotation on the parent org — only on the repo-
+   creation path, so not steady-state waste, but N concurrent repo creations
+   mean N org annotation writes and N org reconciles. A debounced queue key
+   would be cleaner if repo-creation bursts ever matter.
+7. **Deletion polling (low priority).** Orgs blocked on dependents requeue
+   every 30 s (`RequeueReasonDependentsExist`) until repos/teams are gone; a
+   watch on referencing resources would remove the fixed-interval churn, but
+   this only runs during the deletion window.
+
 ## Future ideas (nice to haves, not done)
 
 - **CI regression gate**: a scheduled or per-PR CI job that runs
