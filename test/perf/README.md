@@ -187,6 +187,20 @@ concrete, later-branch candidates. Ordered by expected impact:
    candidates — each one removed saves a full round-trip under latency.
    (Trade-off: staleness window vs. freshness; the existing 5-minute TTL
    policy applies.)
+   **Parallelization safety note (GitHub secondary limits).** Items 1–2 raise
+   the per-org request burst, which is what GitHub's secondary/abuse-detection
+   limits punish. The existing `secondaryRateLimitGuard`
+   (`internal/ghclient/ratelimit_guard.go`) already contains the failure mode:
+   a secondary limit becomes a `RateLimitedError` (requeue, no worker parking),
+   and once one request reveals a cooldown for an `(orgLogin, category)` pair
+   the rest fail fast without touching the network. The proposed parallelisms
+   are also the safe flavor — different endpoints, read-only diff-phase GETs —
+   and the executor already runs 5 components in parallel per org. Mitigations
+   for the implementing branch: cap concurrency (`errgroup.SetLimit(3)` is
+   enough to flatten the critical path from 6 to 2), parallelize the read/diff
+   phase but keep mutations sequential, and rely on the existing guard tests —
+   real secondary limits cannot be simulated in this harness, only the
+   wall-clock benefit via `PERF_REMOTE_LATENCY_MS`.
 5. **CPU profile takeaway: the reconcile is I/O-bound, not CPU-bound.** The
    profile shows only ~15 % CPU busy; the operator-side hotspots are
    `applyStatus` (~14.5 % cumulative) and `applyMetadata` (~11 %), dominated
