@@ -3,10 +3,19 @@
 Local-only performance harness for the reconciliation loop. Run with:
 
 ```sh
-make bench         # full suite: tier 1 + tier 2 (needs envtest binaries)
+make bench         # full suite: all tiers (needs envtest binaries)
 make bench-fake    # fake-client tier only (no envtest binaries needed)
 make bench-latency # reconcile benchmarks with simulated GitHub latency (LATENCY_MS=50 by default)
+make bench-compare # compare current run against test/perf/baseline.txt via benchstat
+make bench-update-baseline # regenerate baseline.txt after an intentional change
 ```
+
+`bench-compare` / `bench-update-baseline` run the full suite `BENCH_COUNT`
+times (default 3) per benchmark so benchstat can separate signal from noise.
+They use the installed `benchstat` if present, otherwise fall back to
+`go run golang.org/x/perf/cmd/benchstat@latest` (install permanently with
+`go install golang.org/x/perf/cmd/benchstat@latest`). Regenerate and commit
+`baseline.txt` only when a performance change is intended.
 
 ## Layout
 
@@ -16,8 +25,12 @@ make bench-latency # reconcile benchmarks with simulated GitHub latency (LATENCY
 | `perf_suite_test.go` | Lazy envtest bootstrap (skips envtest benchmarks when binaries are missing) |
 | `tier1_mapper_bench_test.go` | Pure-Go microbenchmarks: diff mappers, response cache hit/miss, `idresolver.New` warm-up at org scales |
 | `tier2_org_reconcile_bench_test.go` | End-to-end org reconciles: full factory + executor against a fake client and against envtest (real API server, cached client, field index); isolated status-apply cost |
-| `tier2_repo_bench_test.go` | End-to-end repository reconciles (envtest only — see the fake-client SSA note below), free-plan fixture org so rulesets/actions components skip |
+| `tier2_repo_bench_test.go` | End-to-end repository reconciles against envtest (full reconcile — see the fake-client SSA note below), free-plan fixture org so rulesets/actions components skip; plus a fake-client factory-only benchmark (`CreateForRepo` performs no SSA writes, so it is safe there) |
+| `tier3_scale_bench_test.go` | Org scale sweep (teams/roles/app-installations in the mocked idresolver responses) and an envtest restart-storm benchmark that converges 10 orgs back-to-back, mimicking a controller restart |
+| `tier3_cache_bench_test.go` | Response-cache effectiveness: steady-state org reconcile with the `ghclient.CachingClient` injected via a custom client manager, warm vs cold |
+| `baseline.txt` | Committed benchstat baseline for `make bench-compare` (regenerate with `make bench-update-baseline`) |
 | `../internal/reconciler/orgrec/perf_components_bench_test.go` | Per-component timing (unexported component funcs): org, custom properties, rulesets, code security configurations, actions settings |
+| `../internal/reconciler/reporec/perf_components_bench_test.go` | Per-component timing for the repository reconciler: repo, topics, custom properties, webhooks, autolinks, deploy keys (rulesets/actions skip on the free-plan private fixture, covered at org tier instead) |
 
 ## Design notes
 
@@ -44,7 +57,7 @@ before returning, so wall-clock benchmarks reflect real remote round-trips
 counters are unaffected. `make bench-latency` runs the reconcile benchmarks
 with `LATENCY_MS` (default 50); e.g. `make bench-latency LATENCY_MS=150`.
 
-## Why the repository tier has no fake-client benchmarks
+## Why full repository reconciles have no fake-client benchmarks
 
 The controller-runtime fake client re-types **metadata-only apply configs**
 into the typed Go struct before the managed-fields machinery sees them
@@ -60,7 +73,13 @@ This is a known limitation of the fake client, not a harness bug:
 [kubernetes-sigs/controller-runtime#1669](https://github.com/kubernetes-sigs/controller-runtime/issues/1669)
 was closed as "not a bug we can address (nor can it be fixed in general)".
 There is no harness-side workaround because the conversion is scheme-driven
-and happens before any type converter is consulted.
+and happens before any type converter is consulted. One subtlety this exposed
+in the harness itself: even a *factory-only* benchmark must not warm up with a
+full reconcile first — the reconcile's SSA writes clobber the spec, and the
+next `CreateForRepo` then fetches a repo with an empty `OrganizationRef` and
+fails with `organizations.github.interhyp.de "" not found`. The factory-only
+benchmark therefore warms up with `CreateForRepo` alone, which performs no
+writes.
 
 Two things worth knowing:
 
@@ -77,3 +96,57 @@ Two things worth knowing:
   only by luck: its zero values (`actionsSettings: {}`, empty
   code-security list, already-empty description) merge benignly into the
   live object.
+## Findings
+
+Measured with this harness; fixes are deliberately **not** part of this
+branch — they belong on separate branches once the numbers are agreed.
+
+1. **Three unconditional SSA writes dominate the envtest reconcile.** Every
+   converged reconcile issues the same three server-side writes (spec force
+   apply, status apply, and the metadata/ownership apply) even when nothing
+   differs. Each costs ~0.95 ms against envtest
+   (`StatusApply_Envtest` measures one in isolation), and together they are
+   ~56 % of the ~4.7 ms `OrgReconcile_Envtest` wall clock. Applying only on
+   detected drift would cut the steady-state reconcile to roughly
+   5.0 ms → ~2.2 ms locally, and from ~1–1.5 s to ~300–400 ms at production
+   latency (see the latency section: each avoided write is one avoided
+   round-trip).
+2. **`CreateForOrg`/`CreateForRepo` return `(nil, nil)` on NotFound — a
+   nil-receiver hazard.** When the cached client serves a stale `NotFound`
+   (informer not yet synced), the factory returns a nil executor with a nil
+   error, and the caller's `executor.Reconcile(ctx)` then panics with a nil
+   pointer dereference (`internal/reconciler/executor.go:40`). The harness
+   works around this with `waitForCachedObject`, but production callers
+   should not assume a non-nil executor without an error; an explicit
+   "not found" signal (or a nil check at the call site) would make the
+   contract safe.
+3. **The API types are latently fragile for typed round-trips.** See the
+   fake-client SSA note above: `spec.name` lacks `omitempty` and the struct
+   fields (`spec.about`, `spec.organizationRef`) cannot be omitted, so any
+   tool that decodes into the typed struct and re-serializes materializes
+   zero values. Production SSA is unaffected, but adding `omitempty`/pointers
+   where semantically safe would harden the types against fake-client and
+   codegen surprises.
+4. **The response cache removes 3 of 14 GitHub calls per reconcile.**
+   `BenchmarkReconcile_ResponseCache` shows the steady-state org reconcile
+   drops from 14 to 11 mocked calls with a warm `ghclient.CachingClient`
+   (`GetAllTeamsForOrg`, `GetAllOrgRoles`, `GetGitHubAppsInstallations` are
+   served from cache). Under `PERF_REMOTE_LATENCY_MS=50` that is ~150 ms of
+   avoided wall-clock per reconcile; with the production 5-minute TTL the
+   cache also absorbs restart storms and multi-org fan-out.
+5. **Reconcile cost is flat across org scale.** The tier-3 sweep (20 → 1000
+   teams, 5 → 20 roles, 3 → 50 app installations) moves `OrgReconcile` only
+   from ~2.64 ms to ~2.81 ms on the fake tier: the mocked bulk responses grow
+   but per-iteration work (diff + writes) does not, so idresolver warm-up map
+   building is not a scaling concern at realistic org sizes.
+6. **Restart drain is cheap per org.** `BenchmarkRestartStorm_Envtest`
+   converges 10 orgs back-to-back in ~50 ms (~5 ms/org including factory +
+   idresolver warm-up per org), i.e. a controller restart over a fleet of N
+   orgs costs roughly N × 5 ms locally — dominated by the same unconditional
+   writes as finding 1.
+7. **Slowest repository components are the custom-properties pair.**
+   `Component_RepoCustomProperties` (~5.7 µs) is the most expensive reporec
+   component because it issues two GETs (values + org property
+   definitions); topics, webhooks, autolinks and deploy keys are all sub-1.1
+   µs. Not urgent, but the first place to look if repository-tier latency
+   grows.

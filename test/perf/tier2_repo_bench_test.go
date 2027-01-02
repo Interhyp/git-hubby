@@ -14,14 +14,16 @@ import (
 // rulesets (non-public repo) and actions settings (free plan); the remaining
 // components each issue their read calls, which the counter reports per iteration.
 //
-// Unlike the org tier, this tier runs against envtest only. The controller-runtime
+// Full reconciles in this tier run against envtest only. The controller-runtime
 // fake client re-types metadata-only apply configs into the typed struct before the
 // managed-fields machinery sees them (see convertFromUnstructuredOrPartialObjectMetaIfNecessary
 // in its client.go), which materializes zero-valued spec fields and clobbers live
 // values. That is a known, unfixable-in-general fake-client artifact
 // (kubernetes-sigs/controller-runtime#1669), not something the harness can work
 // around. Production uses typed apply builders against the real API server, which
-// keeps apply configs unstructured and is unaffected.
+// keeps apply configs unstructured and is unaffected. The factory-only benchmark
+// below is the exception: CreateForRepo performs no SSA writes, so it is safe on
+// the fake client.
 //
 // Set PERF_REMOTE_LATENCY_MS (e.g. 50) to simulate real GitHub latency per mocked
 // call and see remote round-trips reflected in wall-clock numbers.
@@ -30,6 +32,45 @@ import (
 func newRepoFixturePair(repoName string) (*githubv1alpha1.Organization, *githubv1alpha1.Repository) {
 	orgName := repoName + "-org"
 	return newRepoTierOrgFixture(orgName), newRepoFixture(repoName, orgName)
+}
+
+// ---------------------------------------------------------------------------
+// Fake-client tier — factory overhead only, no SSA writes.
+// ---------------------------------------------------------------------------
+
+// BenchmarkRepoCreateForRepo_FakeClient measures only the factory overhead per
+// repository reconcile: K8s gets (repo + parent org), sub-resource generation fetch,
+// spreading check, client manager lookup and the idresolver warm-up.
+//
+// Factory-only is safe on the fake client even though full reconciles are not:
+// CreateForRepo performs no SSA writes, so the fake client's typed-apply-config
+// clobber (kubernetes-sigs/controller-runtime#1669, see README) never triggers.
+func BenchmarkRepoCreateForRepo_FakeClient(b *testing.B) {
+	ctx := context.Background()
+	scheme := newTestScheme(b)
+	org, repo := newRepoFixturePair("fake-repo")
+	repoKey := types.NamespacedName{Name: repo.Name, Namespace: repo.Namespace}
+
+	cc := newCallCounter()
+	m := newRepoHappyPathMock(org, repo, defaultScale, cc)
+	k8s := newFakeClient(scheme, org, repo)
+	f := newFactory(k8s, m)
+
+	// Warm up with CreateForRepo only — never a full reconcile. A full reconcile
+	// would issue SSA writes that the fake client re-types and clobbers (#1669),
+	// emptying the repo spec so later factory calls lose the OrganizationRef.
+	if _, err := f.CreateForRepo(ctx, repoKey); err != nil {
+		b.Fatalf("CreateForRepo warm-up: %v", err)
+	}
+	cc.reset()
+
+	b.ResetTimer()
+	for b.Loop() {
+		if _, err := f.CreateForRepo(ctx, repoKey); err != nil {
+			b.Fatalf("CreateForRepo: %v", err)
+		}
+	}
+	cc.reportPerIteration(b, "create")
 }
 
 // ---------------------------------------------------------------------------

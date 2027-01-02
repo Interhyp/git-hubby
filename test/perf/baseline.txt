@@ -1,0 +1,188 @@
+goos: linux
+goarch: amd64
+pkg: github.com/Interhyp/git-hubby/test/perf
+cpu: AMD Ryzen 7 9800X3D 8-Core Processor           
+BenchmarkOrgDiffers_Equal-16                              	100000000	        11.85 ns/op	       0 B/op	       0 allocs/op
+BenchmarkOrgDiffers_Equal-16                              	100000000	        11.85 ns/op	       0 B/op	       0 allocs/op
+BenchmarkOrgDiffers_Equal-16                              	100000000	        11.91 ns/op	       0 B/op	       0 allocs/op
+BenchmarkOrgDiffers_Differing-16                          	100000000	        10.88 ns/op	       0 B/op	       0 allocs/op
+BenchmarkOrgDiffers_Differing-16                          	100000000	        10.88 ns/op	       0 B/op	       0 allocs/op
+BenchmarkOrgDiffers_Differing-16                          	100000000	        10.88 ns/op	       0 B/op	       0 allocs/op
+BenchmarkOrgToGithubOrg-16                                	13040217	        91.93 ns/op	     608 B/op	       3 allocs/op
+BenchmarkOrgToGithubOrg-16                                	12900154	        92.10 ns/op	     608 B/op	       3 allocs/op
+BenchmarkOrgToGithubOrg-16                                	13044945	        91.75 ns/op	     608 B/op	       3 allocs/op
+BenchmarkCodeSecurityConfigurationsDiffer_Equal-16        	85639264	        13.85 ns/op	       0 B/op	       0 allocs/op
+BenchmarkCodeSecurityConfigurationsDiffer_Equal-16        	85133594	        13.94 ns/op	       0 B/op	       0 allocs/op
+BenchmarkCodeSecurityConfigurationsDiffer_Equal-16        	80239482	        13.99 ns/op	       0 B/op	       0 allocs/op
+BenchmarkCodeSecurityConfigurationsDiffer_Differing-16    	134921584	         8.944 ns/op	       0 B/op	       0 allocs/op
+BenchmarkCodeSecurityConfigurationsDiffer_Differing-16    	130455262	         9.220 ns/op	       0 B/op	       0 allocs/op
+BenchmarkCodeSecurityConfigurationsDiffer_Differing-16    	135359617	         8.979 ns/op	       0 B/op	       0 allocs/op
+BenchmarkResponseCache_Hit-16                             	13533472	        88.14 ns/op	         1.000 inner-api-calls	      48 B/op	       1 allocs/op
+BenchmarkResponseCache_Hit-16                             	13483746	        88.11 ns/op	         1.000 inner-api-calls	      48 B/op	       1 allocs/op
+BenchmarkResponseCache_Hit-16                             	13653148	        88.05 ns/op	         1.000 inner-api-calls	      48 B/op	       1 allocs/op
+BenchmarkResponseCache_Miss-16                            	   74940	     14794 ns/op	     74940 inner-api-calls	   43828 B/op	     802 allocs/op
+BenchmarkResponseCache_Miss-16                            	   74528	     14801 ns/op	     74528 inner-api-calls	   43830 B/op	     802 allocs/op
+BenchmarkResponseCache_Miss-16                            	   74985	     14803 ns/op	     74985 inner-api-calls	   43828 B/op	     802 allocs/op
+BenchmarkIdResolverNew/0t-0r-0a-16                        	 3834602	       312.1 ns/op	         1.000 app-fetches/warmup	         1.000 role-fetches/warmup	         1.000 team-fetches/warmup	    1031 B/op	       5 allocs/op
+BenchmarkIdResolverNew/0t-0r-0a-16                        	 5578273	       309.8 ns/op	         1.000 app-fetches/warmup	         1.000 role-fetches/warmup	         1.000 team-fetches/warmup	    1089 B/op	       5 allocs/op
+BenchmarkIdResolverNew/0t-0r-0a-16                        	 5766000	       275.0 ns/op	         1.000 app-fetches/warmup	         1.000 role-fetches/warmup	         1.000 team-fetches/warmup	    1062 B/op	       5 allocs/op
+BenchmarkIdResolverNew/20t-5r-3a-16                       	  398894	      3003 ns/op	         1.000 app-fetches/warmup	         1.000 role-fetches/warmup	         1.000 team-fetches/warmup	    9495 B/op	     128 allocs/op
+BenchmarkIdResolverNew/20t-5r-3a-16                       	  342739	      2988 ns/op	         1.000 app-fetches/warmup	         1.000 role-fetches/warmup	         1.000 team-fetches/warmup	    9438 B/op	     128 allocs/op
+BenchmarkIdResolverNew/20t-5r-3a-16                       	  346806	      3026 ns/op	         1.000 app-fetches/warmup	         1.000 role-fetches/warmup	         1.000 team-fetches/warmup	    9509 B/op	     128 allocs/op
+BenchmarkIdResolverNew/200t-10r-10a-16                    	   53374	     20637 ns/op	         1.000 app-fetches/warmup	         1.000 role-fetches/warmup	         1.000 team-fetches/warmup	   60217 B/op	     907 allocs/op
+BenchmarkIdResolverNew/200t-10r-10a-16                    	   53394	     20668 ns/op	         1.000 app-fetches/warmup	         1.000 role-fetches/warmup	         1.000 team-fetches/warmup	   60217 B/op	     907 allocs/op
+BenchmarkIdResolverNew/200t-10r-10a-16                    	   53908	     20472 ns/op	         1.000 app-fetches/warmup	         1.000 role-fetches/warmup	         1.000 team-fetches/warmup	   60210 B/op	     907 allocs/op
+BenchmarkIdResolverNew/1000t-20r-50a-16                   	   10000	    111743 ns/op	         1.000 app-fetches/warmup	         1.000 role-fetches/warmup	         1.000 team-fetches/warmup	  318231 B/op	    5093 allocs/op
+BenchmarkIdResolverNew/1000t-20r-50a-16                   	   10000	    111849 ns/op	         1.000 app-fetches/warmup	         1.000 role-fetches/warmup	         1.000 team-fetches/warmup	  318233 B/op	    5093 allocs/op
+BenchmarkIdResolverNew/1000t-20r-50a-16                   	   10000	    111820 ns/op	         1.000 app-fetches/warmup	         1.000 role-fetches/warmup	         1.000 team-fetches/warmup	  318233 B/op	    5093 allocs/op
+BenchmarkIdResolverNew_Cached/20t-5r-3a-16                	 1529322	       784.8 ns/op	         0 inner-fetches/warmup	    1608 B/op	      10 allocs/op
+BenchmarkIdResolverNew_Cached/20t-5r-3a-16                	 1528953	       785.9 ns/op	         0 inner-fetches/warmup	    1608 B/op	      10 allocs/op
+BenchmarkIdResolverNew_Cached/20t-5r-3a-16                	 1525236	       785.9 ns/op	         0 inner-fetches/warmup	    1608 B/op	      10 allocs/op
+BenchmarkIdResolverNew_Cached/200t-10r-10a-16             	  351025	      3415 ns/op	         0 inner-fetches/warmup	    7736 B/op	      14 allocs/op
+BenchmarkIdResolverNew_Cached/200t-10r-10a-16             	  344329	      3421 ns/op	         0 inner-fetches/warmup	    7736 B/op	      14 allocs/op
+BenchmarkIdResolverNew_Cached/200t-10r-10a-16             	  350176	      3413 ns/op	         0 inner-fetches/warmup	    7736 B/op	      14 allocs/op
+BenchmarkIdResolverNew_Cached/1000t-20r-50a-16            	   66328	     17876 ns/op	         0 inner-fetches/warmup	   57632 B/op	      16 allocs/op
+BenchmarkIdResolverNew_Cached/1000t-20r-50a-16            	   66822	     17874 ns/op	         0 inner-fetches/warmup	   57632 B/op	      16 allocs/op
+BenchmarkIdResolverNew_Cached/1000t-20r-50a-16            	   65203	     17912 ns/op	         0 inner-fetches/warmup	   57632 B/op	      16 allocs/op
+BenchmarkOrgReconcile_FakeClient-16                       	     438	   2722453 ns/op	         1.000 calls/GetActionsDefaultWorkflowPermissions	         1.000 calls/GetActionsEnabledRepositories	         1.000 calls/GetActionsPermissions	         1.000 calls/GetActionsRetention	         1.000 calls/GetAllCustomProperties	         1.000 calls/GetAllOrgRoles	         1.000 calls/GetAllOrganizationRulesets	         1.000 calls/GetAllTeamsForOrg	         1.000 calls/GetCodeSecurityConfigurations	         1.000 calls/GetDefaultCodeSecurityConfigurations	         1.000 calls/GetGitHubAppsInstallations	         1.000 calls/GetOrganization	         1.000 calls/GetRunnerGroups	         1.000 calls/GetSelfHostedRunnersSettings	        14.00 gh-mock-calls/reconcile	 1900603 B/op	   25384 allocs/op
+BenchmarkOrgReconcile_FakeClient-16                       	     417	   2734890 ns/op	         1.000 calls/GetActionsDefaultWorkflowPermissions	         1.000 calls/GetActionsEnabledRepositories	         1.000 calls/GetActionsPermissions	         1.000 calls/GetActionsRetention	         1.000 calls/GetAllCustomProperties	         1.000 calls/GetAllOrgRoles	         1.000 calls/GetAllOrganizationRulesets	         1.000 calls/GetAllTeamsForOrg	         1.000 calls/GetCodeSecurityConfigurations	         1.000 calls/GetDefaultCodeSecurityConfigurations	         1.000 calls/GetGitHubAppsInstallations	         1.000 calls/GetOrganization	         1.000 calls/GetRunnerGroups	         1.000 calls/GetSelfHostedRunnersSettings	        14.00 gh-mock-calls/reconcile	 1897300 B/op	   25378 allocs/op
+BenchmarkOrgReconcile_FakeClient-16                       	     432	   2705945 ns/op	         1.000 calls/GetActionsDefaultWorkflowPermissions	         1.000 calls/GetActionsEnabledRepositories	         1.000 calls/GetActionsPermissions	         1.000 calls/GetActionsRetention	         1.000 calls/GetAllCustomProperties	         1.000 calls/GetAllOrgRoles	         1.000 calls/GetAllOrganizationRulesets	         1.000 calls/GetAllTeamsForOrg	         1.000 calls/GetCodeSecurityConfigurations	         1.000 calls/GetDefaultCodeSecurityConfigurations	         1.000 calls/GetGitHubAppsInstallations	         1.000 calls/GetOrganization	         1.000 calls/GetRunnerGroups	         1.000 calls/GetSelfHostedRunnersSettings	        14.00 gh-mock-calls/reconcile	 1896133 B/op	   25352 allocs/op
+BenchmarkOrgCreateForOrg_FakeClient-16                    	   37352	     30897 ns/op	         1.000 calls/GetAllOrgRoles	         1.000 calls/GetAllTeamsForOrg	         1.000 calls/GetGitHubAppsInstallations	         3.000 gh-mock-calls/create	   26126 B/op	     279 allocs/op
+BenchmarkOrgCreateForOrg_FakeClient-16                    	   37716	     30777 ns/op	         1.000 calls/GetAllOrgRoles	         1.000 calls/GetAllTeamsForOrg	         1.000 calls/GetGitHubAppsInstallations	         3.000 gh-mock-calls/create	   26122 B/op	     279 allocs/op
+BenchmarkOrgCreateForOrg_FakeClient-16                    	   37698	     30782 ns/op	         1.000 calls/GetAllOrgRoles	         1.000 calls/GetAllTeamsForOrg	         1.000 calls/GetGitHubAppsInstallations	         3.000 gh-mock-calls/create	   26130 B/op	     279 allocs/op
+BenchmarkOrgReconcile_Envtest-16                          	     236	   5166912 ns/op	         1.000 calls/GetActionsDefaultWorkflowPermissions	         1.000 calls/GetActionsEnabledRepositories	         1.000 calls/GetActionsPermissions	         1.000 calls/GetActionsRetention	         1.000 calls/GetAllCustomProperties	         1.000 calls/GetAllOrgRoles	         1.000 calls/GetAllOrganizationRulesets	         1.000 calls/GetAllTeamsForOrg	         1.000 calls/GetCodeSecurityConfigurations	         1.000 calls/GetDefaultCodeSecurityConfigurations	         1.000 calls/GetGitHubAppsInstallations	         1.000 calls/GetOrganization	         1.000 calls/GetRunnerGroups	         1.000 calls/GetSelfHostedRunnersSettings	        14.00 gh-mock-calls/reconcile	  203254 B/op	    1789 allocs/op
+BenchmarkOrgReconcile_Envtest-16                          	--- FAIL: BenchmarkOrgReconcile_Envtest
+    tier2_org_reconcile_bench_test.go:147: create org: object is being deleted: organizations.github.interhyp.de "envtest-org" already exists
+--- FAIL: BenchmarkOrgReconcile_Envtest-16
+    tier2_org_reconcile_bench_test.go:147: create org: object is being deleted: organizations.github.interhyp.de "envtest-org" already exists
+BenchmarkOrgReconcile_Envtest-16                          	--- FAIL: BenchmarkOrgReconcile_Envtest
+    tier2_org_reconcile_bench_test.go:147: create org: object is being deleted: organizations.github.interhyp.de "envtest-org" already exists
+--- FAIL: BenchmarkOrgReconcile_Envtest-16
+    tier2_org_reconcile_bench_test.go:147: create org: object is being deleted: organizations.github.interhyp.de "envtest-org" already exists
+BenchmarkOrgCreateForOrg_Envtest-16                       	  222204	      4804 ns/op	   16220 B/op	     176 allocs/op
+BenchmarkOrgCreateForOrg_Envtest-16                       	--- FAIL: BenchmarkOrgCreateForOrg_Envtest
+    tier2_org_reconcile_bench_test.go:178: create org: object is being deleted: organizations.github.interhyp.de "envtest-create-org" already exists
+--- FAIL: BenchmarkOrgCreateForOrg_Envtest-16
+    tier2_org_reconcile_bench_test.go:178: create org: object is being deleted: organizations.github.interhyp.de "envtest-create-org" already exists
+BenchmarkOrgCreateForOrg_Envtest-16                       	--- FAIL: BenchmarkOrgCreateForOrg_Envtest
+    tier2_org_reconcile_bench_test.go:178: create org: object is being deleted: organizations.github.interhyp.de "envtest-create-org" already exists
+--- FAIL: BenchmarkOrgCreateForOrg_Envtest-16
+    tier2_org_reconcile_bench_test.go:178: create org: object is being deleted: organizations.github.interhyp.de "envtest-create-org" already exists
+BenchmarkStatusApply_Envtest-16                           	    1219	    961496 ns/op	   23454 B/op	     237 allocs/op
+BenchmarkStatusApply_Envtest-16                           	    1216	    953716 ns/op	   23493 B/op	     235 allocs/op
+BenchmarkStatusApply_Envtest-16                           	    1262	    950066 ns/op	   23470 B/op	     235 allocs/op
+BenchmarkRepoCreateForRepo_FakeClient-16                  	   82004	     13989 ns/op	         1.000 calls/GetAllOrgRoles	         1.000 calls/GetAllTeamsForOrg	         1.000 calls/GetGitHubAppsInstallations	         3.000 gh-mock-calls/create	   18311 B/op	     243 allocs/op
+BenchmarkRepoCreateForRepo_FakeClient-16                  	   82896	     13814 ns/op	         1.000 calls/GetAllOrgRoles	         1.000 calls/GetAllTeamsForOrg	         1.000 calls/GetGitHubAppsInstallations	         3.000 gh-mock-calls/create	   18303 B/op	     243 allocs/op
+BenchmarkRepoCreateForRepo_FakeClient-16                  	   83167	     13820 ns/op	         1.000 calls/GetAllOrgRoles	         1.000 calls/GetAllTeamsForOrg	         1.000 calls/GetGitHubAppsInstallations	         3.000 gh-mock-calls/create	   18301 B/op	     243 allocs/op
+BenchmarkRepoReconcile_Envtest-16                         	     200	   6109704 ns/op	         1.000 calls/GetAllCustomProperties	         1.000 calls/GetAllCustomPropertyValues	         1.000 calls/GetAllOrgRoles	         1.000 calls/GetAllTeamsForOrg	         1.000 calls/GetAllTopics	         1.000 calls/GetGitHubAppsInstallations	         0.1200 calls/GetRepository	         0.8800 calls/GetRepositoryByID	         1.000 calls/ListAllAutolinks	         1.000 calls/ListAllDeployKeys	         1.000 calls/ListHooks	        10.00 gh-mock-calls/reconcile	  242127 B/op	    2195 allocs/op
+BenchmarkRepoReconcile_Envtest-16                         	--- FAIL: BenchmarkRepoReconcile_Envtest
+    tier2_repo_bench_test.go:99: create repo: object is being deleted: repositories.github.interhyp.de "envtest-repo" already exists
+--- FAIL: BenchmarkRepoReconcile_Envtest-16
+    tier2_repo_bench_test.go:99: create repo: object is being deleted: repositories.github.interhyp.de "envtest-repo" already exists
+BenchmarkRepoReconcile_Envtest-16                         	--- FAIL: BenchmarkRepoReconcile_Envtest
+    tier2_repo_bench_test.go:99: create repo: object is being deleted: repositories.github.interhyp.de "envtest-repo" already exists
+--- FAIL: BenchmarkRepoReconcile_Envtest-16
+    tier2_repo_bench_test.go:99: create repo: object is being deleted: repositories.github.interhyp.de "envtest-repo" already exists
+BenchmarkRepoCreateForRepo_Envtest-16                     	  189856	      5710 ns/op	         1.000 calls/GetAllOrgRoles	         1.000 calls/GetAllTeamsForOrg	         1.000 calls/GetGitHubAppsInstallations	         3.000 gh-mock-calls/create	   19674 B/op	     200 allocs/op
+BenchmarkRepoCreateForRepo_Envtest-16                     	--- FAIL: BenchmarkRepoCreateForRepo_Envtest
+    tier2_repo_bench_test.go:143: create repo: object is being deleted: repositories.github.interhyp.de "envtest-create-repo" already exists
+--- FAIL: BenchmarkRepoCreateForRepo_Envtest-16
+    tier2_repo_bench_test.go:143: create repo: object is being deleted: repositories.github.interhyp.de "envtest-create-repo" already exists
+BenchmarkRepoCreateForRepo_Envtest-16                     	--- FAIL: BenchmarkRepoCreateForRepo_Envtest
+    tier2_repo_bench_test.go:143: create repo: object is being deleted: repositories.github.interhyp.de "envtest-create-repo" already exists
+--- FAIL: BenchmarkRepoCreateForRepo_Envtest-16
+    tier2_repo_bench_test.go:143: create repo: object is being deleted: repositories.github.interhyp.de "envtest-create-repo" already exists
+BenchmarkReconcile_ResponseCache/Disabled-16              	     469	   2542897 ns/op	         1.000 calls/GetActionsDefaultWorkflowPermissions	         1.000 calls/GetActionsEnabledRepositories	         1.000 calls/GetActionsPermissions	         1.000 calls/GetActionsRetention	         1.000 calls/GetAllCustomProperties	         1.000 calls/GetAllOrgRoles	         1.000 calls/GetAllOrganizationRulesets	         1.000 calls/GetAllTeamsForOrg	         1.000 calls/GetCodeSecurityConfigurations	         1.000 calls/GetDefaultCodeSecurityConfigurations	         1.000 calls/GetGitHubAppsInstallations	         1.000 calls/GetOrganization	         1.000 calls/GetRunnerGroups	         1.000 calls/GetSelfHostedRunnersSettings	        14.00 gh-mock-calls/reconcile	 1866204 B/op	   25216 allocs/op
+BenchmarkReconcile_ResponseCache/Disabled-16              	     472	   2530728 ns/op	         1.000 calls/GetActionsDefaultWorkflowPermissions	         1.000 calls/GetActionsEnabledRepositories	         1.000 calls/GetActionsPermissions	         1.000 calls/GetActionsRetention	         1.000 calls/GetAllCustomProperties	         1.000 calls/GetAllOrgRoles	         1.000 calls/GetAllOrganizationRulesets	         1.000 calls/GetAllTeamsForOrg	         1.000 calls/GetCodeSecurityConfigurations	         1.000 calls/GetDefaultCodeSecurityConfigurations	         1.000 calls/GetGitHubAppsInstallations	         1.000 calls/GetOrganization	         1.000 calls/GetRunnerGroups	         1.000 calls/GetSelfHostedRunnersSettings	        14.00 gh-mock-calls/reconcile	 1865817 B/op	   25219 allocs/op
+BenchmarkReconcile_ResponseCache/Disabled-16              	     469	   2546054 ns/op	         1.000 calls/GetActionsDefaultWorkflowPermissions	         1.000 calls/GetActionsEnabledRepositories	         1.000 calls/GetActionsPermissions	         1.000 calls/GetActionsRetention	         1.000 calls/GetAllCustomProperties	         1.000 calls/GetAllOrgRoles	         1.000 calls/GetAllOrganizationRulesets	         1.000 calls/GetAllTeamsForOrg	         1.000 calls/GetCodeSecurityConfigurations	         1.000 calls/GetDefaultCodeSecurityConfigurations	         1.000 calls/GetGitHubAppsInstallations	         1.000 calls/GetOrganization	         1.000 calls/GetRunnerGroups	         1.000 calls/GetSelfHostedRunnersSettings	        14.00 gh-mock-calls/reconcile	 1866527 B/op	   25216 allocs/op
+BenchmarkReconcile_ResponseCache/Enabled-16               	     469	   2533460 ns/op	         1.000 calls/GetActionsDefaultWorkflowPermissions	         1.000 calls/GetActionsEnabledRepositories	         1.000 calls/GetActionsPermissions	         1.000 calls/GetActionsRetention	         1.000 calls/GetAllCustomProperties	         1.000 calls/GetAllOrganizationRulesets	         1.000 calls/GetCodeSecurityConfigurations	         1.000 calls/GetDefaultCodeSecurityConfigurations	         1.000 calls/GetOrganization	         1.000 calls/GetRunnerGroups	         1.000 calls/GetSelfHostedRunnersSettings	        11.00 gh-mock-calls/reconcile	 1860133 B/op	   25102 allocs/op
+BenchmarkReconcile_ResponseCache/Enabled-16               	     474	   2518870 ns/op	         1.000 calls/GetActionsDefaultWorkflowPermissions	         1.000 calls/GetActionsEnabledRepositories	         1.000 calls/GetActionsPermissions	         1.000 calls/GetActionsRetention	         1.000 calls/GetAllCustomProperties	         1.000 calls/GetAllOrganizationRulesets	         1.000 calls/GetCodeSecurityConfigurations	         1.000 calls/GetDefaultCodeSecurityConfigurations	         1.000 calls/GetOrganization	         1.000 calls/GetRunnerGroups	         1.000 calls/GetSelfHostedRunnersSettings	        11.00 gh-mock-calls/reconcile	 1858206 B/op	   25095 allocs/op
+BenchmarkReconcile_ResponseCache/Enabled-16               	     475	   2528752 ns/op	         1.000 calls/GetActionsDefaultWorkflowPermissions	         1.000 calls/GetActionsEnabledRepositories	         1.000 calls/GetActionsPermissions	         1.000 calls/GetActionsRetention	         1.000 calls/GetAllCustomProperties	         1.000 calls/GetAllOrganizationRulesets	         1.000 calls/GetCodeSecurityConfigurations	         1.000 calls/GetDefaultCodeSecurityConfigurations	         1.000 calls/GetOrganization	         1.000 calls/GetRunnerGroups	         1.000 calls/GetSelfHostedRunnersSettings	        11.00 gh-mock-calls/reconcile	 1858182 B/op	   25098 allocs/op
+BenchmarkOrgReconcile_Scale/20t-5r-3a-16                  	     470	   2530832 ns/op	         1.000 calls/GetActionsDefaultWorkflowPermissions	         1.000 calls/GetActionsEnabledRepositories	         1.000 calls/GetActionsPermissions	         1.000 calls/GetActionsRetention	         1.000 calls/GetAllCustomProperties	         1.000 calls/GetAllOrgRoles	         1.000 calls/GetAllOrganizationRulesets	         1.000 calls/GetAllTeamsForOrg	         1.000 calls/GetCodeSecurityConfigurations	         1.000 calls/GetDefaultCodeSecurityConfigurations	         1.000 calls/GetGitHubAppsInstallations	         1.000 calls/GetOrganization	         1.000 calls/GetRunnerGroups	         1.000 calls/GetSelfHostedRunnersSettings	        14.00 gh-mock-calls/reconcile	 1865636 B/op	   25215 allocs/op
+BenchmarkOrgReconcile_Scale/20t-5r-3a-16                  	     475	   2523575 ns/op	         1.000 calls/GetActionsDefaultWorkflowPermissions	         1.000 calls/GetActionsEnabledRepositories	         1.000 calls/GetActionsPermissions	         1.000 calls/GetActionsRetention	         1.000 calls/GetAllCustomProperties	         1.000 calls/GetAllOrgRoles	         1.000 calls/GetAllOrganizationRulesets	         1.000 calls/GetAllTeamsForOrg	         1.000 calls/GetCodeSecurityConfigurations	         1.000 calls/GetDefaultCodeSecurityConfigurations	         1.000 calls/GetGitHubAppsInstallations	         1.000 calls/GetOrganization	         1.000 calls/GetRunnerGroups	         1.000 calls/GetSelfHostedRunnersSettings	        14.00 gh-mock-calls/reconcile	 1866661 B/op	   25215 allocs/op
+BenchmarkOrgReconcile_Scale/20t-5r-3a-16                  	     469	   2538662 ns/op	         1.000 calls/GetActionsDefaultWorkflowPermissions	         1.000 calls/GetActionsEnabledRepositories	         1.000 calls/GetActionsPermissions	         1.000 calls/GetActionsRetention	         1.000 calls/GetAllCustomProperties	         1.000 calls/GetAllOrgRoles	         1.000 calls/GetAllOrganizationRulesets	         1.000 calls/GetAllTeamsForOrg	         1.000 calls/GetCodeSecurityConfigurations	         1.000 calls/GetDefaultCodeSecurityConfigurations	         1.000 calls/GetGitHubAppsInstallations	         1.000 calls/GetOrganization	         1.000 calls/GetRunnerGroups	         1.000 calls/GetSelfHostedRunnersSettings	        14.00 gh-mock-calls/reconcile	 1868125 B/op	   25231 allocs/op
+BenchmarkOrgReconcile_Scale/200t-10r-10a-16               	     466	   2552094 ns/op	         1.000 calls/GetActionsDefaultWorkflowPermissions	         1.000 calls/GetActionsEnabledRepositories	         1.000 calls/GetActionsPermissions	         1.000 calls/GetActionsRetention	         1.000 calls/GetAllCustomProperties	         1.000 calls/GetAllOrgRoles	         1.000 calls/GetAllOrganizationRulesets	         1.000 calls/GetAllTeamsForOrg	         1.000 calls/GetCodeSecurityConfigurations	         1.000 calls/GetDefaultCodeSecurityConfigurations	         1.000 calls/GetGitHubAppsInstallations	         1.000 calls/GetOrganization	         1.000 calls/GetRunnerGroups	         1.000 calls/GetSelfHostedRunnersSettings	        14.00 gh-mock-calls/reconcile	 1919122 B/op	   26000 allocs/op
+BenchmarkOrgReconcile_Scale/200t-10r-10a-16               	     469	   2554452 ns/op	         1.000 calls/GetActionsDefaultWorkflowPermissions	         1.000 calls/GetActionsEnabledRepositories	         1.000 calls/GetActionsPermissions	         1.000 calls/GetActionsRetention	         1.000 calls/GetAllCustomProperties	         1.000 calls/GetAllOrgRoles	         1.000 calls/GetAllOrganizationRulesets	         1.000 calls/GetAllTeamsForOrg	         1.000 calls/GetCodeSecurityConfigurations	         1.000 calls/GetDefaultCodeSecurityConfigurations	         1.000 calls/GetGitHubAppsInstallations	         1.000 calls/GetOrganization	         1.000 calls/GetRunnerGroups	         1.000 calls/GetSelfHostedRunnersSettings	        14.00 gh-mock-calls/reconcile	 1918983 B/op	   26010 allocs/op
+BenchmarkOrgReconcile_Scale/200t-10r-10a-16               	     465	   2566451 ns/op	         1.000 calls/GetActionsDefaultWorkflowPermissions	         1.000 calls/GetActionsEnabledRepositories	         1.000 calls/GetActionsPermissions	         1.000 calls/GetActionsRetention	         1.000 calls/GetAllCustomProperties	         1.000 calls/GetAllOrgRoles	         1.000 calls/GetAllOrganizationRulesets	         1.000 calls/GetAllTeamsForOrg	         1.000 calls/GetCodeSecurityConfigurations	         1.000 calls/GetDefaultCodeSecurityConfigurations	         1.000 calls/GetGitHubAppsInstallations	         1.000 calls/GetOrganization	         1.000 calls/GetRunnerGroups	         1.000 calls/GetSelfHostedRunnersSettings	        14.00 gh-mock-calls/reconcile	 1918739 B/op	   26006 allocs/op
+BenchmarkOrgReconcile_Scale/1000t-20r-50a-16              	     444	   2679800 ns/op	         1.000 calls/GetActionsDefaultWorkflowPermissions	         1.000 calls/GetActionsEnabledRepositories	         1.000 calls/GetActionsPermissions	         1.000 calls/GetActionsRetention	         1.000 calls/GetAllCustomProperties	         1.000 calls/GetAllOrgRoles	         1.000 calls/GetAllOrganizationRulesets	         1.000 calls/GetAllTeamsForOrg	         1.000 calls/GetCodeSecurityConfigurations	         1.000 calls/GetDefaultCodeSecurityConfigurations	         1.000 calls/GetGitHubAppsInstallations	         1.000 calls/GetOrganization	         1.000 calls/GetRunnerGroups	         1.000 calls/GetSelfHostedRunnersSettings	        14.00 gh-mock-calls/reconcile	 2183729 B/op	   30230 allocs/op
+BenchmarkOrgReconcile_Scale/1000t-20r-50a-16              	     450	   2684179 ns/op	         1.000 calls/GetActionsDefaultWorkflowPermissions	         1.000 calls/GetActionsEnabledRepositories	         1.000 calls/GetActionsPermissions	         1.000 calls/GetActionsRetention	         1.000 calls/GetAllCustomProperties	         1.000 calls/GetAllOrgRoles	         1.000 calls/GetAllOrganizationRulesets	         1.000 calls/GetAllTeamsForOrg	         1.000 calls/GetCodeSecurityConfigurations	         1.000 calls/GetDefaultCodeSecurityConfigurations	         1.000 calls/GetGitHubAppsInstallations	         1.000 calls/GetOrganization	         1.000 calls/GetRunnerGroups	         1.000 calls/GetSelfHostedRunnersSettings	        14.00 gh-mock-calls/reconcile	 2184620 B/op	   30231 allocs/op
+BenchmarkOrgReconcile_Scale/1000t-20r-50a-16              	     445	   2683248 ns/op	         1.000 calls/GetActionsDefaultWorkflowPermissions	         1.000 calls/GetActionsEnabledRepositories	         1.000 calls/GetActionsPermissions	         1.000 calls/GetActionsRetention	         1.000 calls/GetAllCustomProperties	         1.000 calls/GetAllOrgRoles	         1.000 calls/GetAllOrganizationRulesets	         1.000 calls/GetAllTeamsForOrg	         1.000 calls/GetCodeSecurityConfigurations	         1.000 calls/GetDefaultCodeSecurityConfigurations	         1.000 calls/GetGitHubAppsInstallations	         1.000 calls/GetOrganization	         1.000 calls/GetRunnerGroups	         1.000 calls/GetSelfHostedRunnersSettings	        14.00 gh-mock-calls/reconcile	 2185716 B/op	   30240 allocs/op
+BenchmarkRestartStorm_Envtest-16                          	      22	  52463564 ns/op	        10.00 orgs/iteration	 2061944 B/op	   18063 allocs/op
+BenchmarkRestartStorm_Envtest-16                          	--- FAIL: BenchmarkRestartStorm_Envtest
+    tier3_scale_bench_test.go:82: create org 0: object is being deleted: organizations.github.interhyp.de "storm-org-0" already exists
+--- FAIL: BenchmarkRestartStorm_Envtest-16
+    tier3_scale_bench_test.go:82: create org 0: object is being deleted: organizations.github.interhyp.de "storm-org-0" already exists
+BenchmarkRestartStorm_Envtest-16                          	--- FAIL: BenchmarkRestartStorm_Envtest
+    tier3_scale_bench_test.go:82: create org 0: object is being deleted: organizations.github.interhyp.de "storm-org-0" already exists
+--- FAIL: BenchmarkRestartStorm_Envtest-16
+    tier3_scale_bench_test.go:82: create org 0: object is being deleted: organizations.github.interhyp.de "storm-org-0" already exists
+PASS
+ok  	github.com/Interhyp/git-hubby/test/perf	94.154s
+goos: linux
+goarch: amd64
+pkg: github.com/Interhyp/git-hubby/internal/reconciler/orgrec
+cpu: AMD Ryzen 7 9800X3D 8-Core Processor           
+BenchmarkComponent_Org-16                           	 1520956	       785.4 ns/op	         1.000 calls/GetOrganization	    1154 B/op	      13 allocs/op
+BenchmarkComponent_Org-16                           	 1499888	       806.4 ns/op	         1.000 calls/GetOrganization	    1156 B/op	      13 allocs/op
+BenchmarkComponent_Org-16                           	 1480554	       811.1 ns/op	         1.000 calls/GetOrganization	    1159 B/op	      13 allocs/op
+BenchmarkComponent_CustomProperties-16              	 1477226	       818.6 ns/op	         1.000 calls/GetAllCustomProperties	     839 B/op	      15 allocs/op
+BenchmarkComponent_CustomProperties-16              	 1469799	       813.9 ns/op	         1.000 calls/GetAllCustomProperties	     840 B/op	      15 allocs/op
+BenchmarkComponent_CustomProperties-16              	 1471738	       813.5 ns/op	         1.000 calls/GetAllCustomProperties	     840 B/op	      15 allocs/op
+BenchmarkComponent_Rulesets-16                      	 1660395	       710.4 ns/op	         1.000 calls/GetAllOrganizationRulesets	    1115 B/op	      21 allocs/op
+BenchmarkComponent_Rulesets-16                      	 1677499	       710.0 ns/op	         1.000 calls/GetAllOrganizationRulesets	    1113 B/op	      21 allocs/op
+BenchmarkComponent_Rulesets-16                      	 1658151	       715.6 ns/op	         1.000 calls/GetAllOrganizationRulesets	    1116 B/op	      21 allocs/op
+BenchmarkComponent_CodeSecurityConfigurations-16    	 1422469	       872.4 ns/op	         1.000 calls/GetCodeSecurityConfigurations	         1.000 calls/GetDefaultCodeSecurityConfigurations	     928 B/op	      12 allocs/op
+BenchmarkComponent_CodeSecurityConfigurations-16    	 1412775	       849.8 ns/op	         1.000 calls/GetCodeSecurityConfigurations	         1.000 calls/GetDefaultCodeSecurityConfigurations	     931 B/op	      12 allocs/op
+BenchmarkComponent_CodeSecurityConfigurations-16    	 1422090	       845.6 ns/op	         1.000 calls/GetCodeSecurityConfigurations	         1.000 calls/GetDefaultCodeSecurityConfigurations	     928 B/op	      12 allocs/op
+BenchmarkComponent_ActionsSettings-16               	  149590	      7827 ns/op	         1.000 calls/GetActionsDefaultWorkflowPermissions	         1.000 calls/GetActionsEnabledRepositories	         1.000 calls/GetActionsPermissions	         1.000 calls/GetActionsRetention	         1.000 calls/GetRunnerGroups	         1.000 calls/GetSelfHostedRunnersSettings	   12004 B/op	     129 allocs/op
+BenchmarkComponent_ActionsSettings-16               	  151189	      7731 ns/op	         1.000 calls/GetActionsDefaultWorkflowPermissions	         1.000 calls/GetActionsEnabledRepositories	         1.000 calls/GetActionsPermissions	         1.000 calls/GetActionsRetention	         1.000 calls/GetRunnerGroups	         1.000 calls/GetSelfHostedRunnersSettings	   11975 B/op	     129 allocs/op
+BenchmarkComponent_ActionsSettings-16               	  150298	      7746 ns/op	         1.000 calls/GetActionsDefaultWorkflowPermissions	         1.000 calls/GetActionsEnabledRepositories	         1.000 calls/GetActionsPermissions	         1.000 calls/GetActionsRetention	         1.000 calls/GetRunnerGroups	         1.000 calls/GetSelfHostedRunnersSettings	   11990 B/op	     129 allocs/op
+PASS
+ok  	github.com/Interhyp/git-hubby/internal/reconciler/orgrec	17.960s
+goos: linux
+goarch: amd64
+pkg: github.com/Interhyp/git-hubby/internal/reconciler/reporec
+cpu: AMD Ryzen 7 9800X3D 8-Core Processor           
+BenchmarkComponent_Repo-16                    	 2745016	       430.0 ns/op	         0.0000004 calls/GetRepository	         1.000 calls/GetRepositoryByID	     667 B/op	       6 allocs/op
+BenchmarkComponent_Repo-16                    	 3097428	       429.9 ns/op	         0.0000003 calls/GetRepository	         1.000 calls/GetRepositoryByID	     678 B/op	       6 allocs/op
+BenchmarkComponent_Repo-16                    	 3406311	       718.6 ns/op	         0.0000003 calls/GetRepository	         1.000 calls/GetRepositoryByID	     657 B/op	       6 allocs/op
+BenchmarkComponent_RepoTopics-16              	 5260399	       271.5 ns/op	         1.000 calls/GetAllTopics	     428 B/op	       2 allocs/op
+BenchmarkComponent_RepoTopics-16              	 5333258	       254.7 ns/op	         1.000 calls/GetAllTopics	     434 B/op	       2 allocs/op
+BenchmarkComponent_RepoTopics-16              	 5341766	       256.0 ns/op	         1.000 calls/GetAllTopics	     446 B/op	       2 allocs/op
+BenchmarkComponent_RepoCustomProperties-16    	  224096	      5240 ns/op	         1.000 calls/GetAllCustomProperties	         1.000 calls/GetAllCustomPropertyValues	    2724 B/op	      60 allocs/op
+BenchmarkComponent_RepoCustomProperties-16    	  226818	      5288 ns/op	         1.000 calls/GetAllCustomProperties	         1.000 calls/GetAllCustomPropertyValues	    2759 B/op	      60 allocs/op
+BenchmarkComponent_RepoCustomProperties-16    	  221414	      5298 ns/op	         1.000 calls/GetAllCustomProperties	         1.000 calls/GetAllCustomPropertyValues	    2729 B/op	      60 allocs/op
+BenchmarkComponent_RepoWebhooks-16            	 1000000	      1192 ns/op	         1.000 calls/ListHooks	    2557 B/op	      33 allocs/op
+BenchmarkComponent_RepoWebhooks-16            	 1000000	      1155 ns/op	         1.000 calls/ListHooks	    2153 B/op	      33 allocs/op
+BenchmarkComponent_RepoWebhooks-16            	 1000000	      1295 ns/op	         1.000 calls/ListHooks	    2658 B/op	      33 allocs/op
+BenchmarkComponent_RepoAutolinks-16           	 1978371	       826.1 ns/op	         1.000 calls/ListAllAutolinks	    1530 B/op	      16 allocs/op
+BenchmarkComponent_RepoAutolinks-16           	 1969722	       750.0 ns/op	         1.000 calls/ListAllAutolinks	    1212 B/op	      16 allocs/op
+BenchmarkComponent_RepoAutolinks-16           	 1882531	       754.4 ns/op	         1.000 calls/ListAllAutolinks	    1643 B/op	      16 allocs/op
+BenchmarkComponent_RepoDeployKeys-16          	 2646896	       556.5 ns/op	         1.000 calls/ListAllDeployKeys	    1049 B/op	      14 allocs/op
+BenchmarkComponent_RepoDeployKeys-16          	 1000000	      1316 ns/op	         1.000 calls/ListAllDeployKeys	    1069 B/op	      14 allocs/op
+BenchmarkComponent_RepoDeployKeys-16          	[controller-runtime] log.SetLogger(...) was never called; logs will not be displayed.
+Detected at:
+	>  goroutine 2017106 [running]:
+	>  runtime/debug.Stack()
+	>  	/home/erieb/.local/share/mise/installs/go/1.27.5/src/runtime/debug/stack.go:26 +0x5e
+	>  sigs.k8s.io/controller-runtime/pkg/log.eventuallyFulfillRoot()
+	>  	/home/erieb/go/pkg/mod/sigs.k8s.io/controller-runtime@v0.25.0/pkg/log/log.go:60 +0xcd
+	>  sigs.k8s.io/controller-runtime/pkg/log.(*delegatingLogSink).WithValues(0xdfac34da740, {0x0, 0x0, 0x0})
+	>  	/home/erieb/go/pkg/mod/sigs.k8s.io/controller-runtime@v0.25.0/pkg/log/deleg.go:168 +0x49
+	>  github.com/go-logr/logr.Logger.WithValues(...)
+	>  	/home/erieb/go/pkg/mod/github.com/go-logr/logr@v1.4.4/logr.go:332
+	>  sigs.k8s.io/controller-runtime/pkg/log.FromContext({0x2ea0bb8?, 0x3004de0?}, {0x0?, 0x0?, 0x0?})
+	>  	/home/erieb/go/pkg/mod/sigs.k8s.io/controller-runtime@v0.25.0/pkg/log/log.go:98 +0xba
+	>  github.com/Interhyp/git-hubby/internal/reconciler/reporec.(*GitHubRepoReconciler).reconcileDeployKeys(0xdfac3799800, {0x2ea0bb8, 0x3004de0})
+	>  	/home/erieb/Projects/git-hubby/internal/reconciler/reporec/rec_deploykeys.go:14 +0x46
+	>  github.com/Interhyp/git-hubby/internal/reconciler/reporec.BenchmarkComponent_RepoDeployKeys(0xdfac36be908)
+	>  	/home/erieb/Projects/git-hubby/internal/reconciler/reporec/perf_components_bench_test.go:282 +0x2cc
+	>  testing.(*B).runN(0xdfac36be908, 0x1)
+	>  	/home/erieb/.local/share/mise/installs/go/1.27.5/src/testing/benchmark.go:219 +0x190
+	>  testing.(*B).run1.func1()
+	>  	/home/erieb/.local/share/mise/installs/go/1.27.5/src/testing/benchmark.go:245 +0x48
+	>  created by testing.(*B).run1 in goroutine 1
+	>  	/home/erieb/.local/share/mise/installs/go/1.27.5/src/testing/benchmark.go:238 +0x9b
+       1	2706986017 ns/op	         1.000 calls/ListAllDeployKeys	    7200 B/op	      13 allocs/op
+PASS
+ok  	github.com/Interhyp/git-hubby/internal/reconciler/reporec	33.955s
